@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>MCP Build Plan</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #1c1c1e;
+  background: #fff;
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 48px 40px;
+}
+
+/* ── Header ── */
+.header {
+  border-left: 4px solid #6366f1;
+  padding: 4px 0 4px 16px;
+  margin-bottom: 40px;
+}
+.header h1 { font-size: 22px; font-weight: 700; color: #1c1c1e; }
+.header p  { font-size: 13px; color: #6b7280; margin-top: 3px; }
+
+/* ── Section headings ── */
+h2 {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: #6b7280;
+  margin: 36px 0 14px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+/* ── Status grid (what's built) ── */
+.status-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.status-card {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.status-card .label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #374151;
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.status-card .detail { font-size: 12px; color: #6b7280; line-height: 1.5; }
+.done  { border-color: #d1fae5; background: #f0fdf4; }
+.done .label  { color: #065f46; }
+.gap   { border-color: #fde8d8; background: #fff7f0; }
+.gap .label   { color: #9a3412; }
+
+/* ── Project blocks ── */
+.project {
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  margin-bottom: 24px;
+  overflow: hidden;
+}
+.project-header {
+  background: #f9fafb;
+  border-bottom: 1px solid #e5e7eb;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.project-header .name { font-weight: 700; font-size: 13.5px; color: #111827; }
+.project-header .meta { font-size: 11.5px; color: #6b7280; }
+.badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 99px;
+  letter-spacing: .03em;
+}
+.badge-existing { background: #ede9fe; color: #4f46e5; }
+.badge-new      { background: #dcfce7; color: #15803d; }
+
+/* ── Todo items ── */
+.todo-list { padding: 0; list-style: none; }
+.todo-item {
+  border-bottom: 1px solid #f3f4f6;
+  padding: 14px 16px;
+}
+.todo-item:last-child { border-bottom: none; }
+.todo-item .todo-title {
+  font-weight: 600;
+  font-size: 13px;
+  color: #111827;
+  margin-bottom: 3px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.todo-item .todo-title::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  min-width: 14px;
+  border: 1.5px solid #d1d5db;
+  border-radius: 3px;
+  display: inline-block;
+  margin-top: 1px;
+}
+.scenario {
+  font-size: 12px;
+  color: #4f46e5;
+  font-style: italic;
+  margin: 4px 0 8px 22px;
+}
+
+/* ── Code ── */
+pre {
+  background: #0f172a;
+  color: #cbd5e1;
+  border-radius: 7px;
+  padding: 14px 16px;
+  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-size: 11.5px;
+  line-height: 1.65;
+  margin: 8px 0 0 22px;
+  overflow-x: auto;
+}
+code { font-family: inherit; font-size: inherit; }
+.kw  { color: #c084fc; }
+.str { color: #86efac; }
+.cmt { color: #475569; font-style: italic; }
+.cls { color: #67e8f9; }
+.att { color: #fbbf24; }
+.num { color: #fb923c; }
+.met { color: #93c5fd; }
+
+/* ── Tip ── */
+.tip {
+  font-size: 12px;
+  color: #374151;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  padding: 10px 14px;
+  margin-top: 6px;
+  margin-left: 22px;
+}
+.tip strong { color: #1c1c1e; }
+
+/* ── Print ── */
+@media print {
+  body { padding: 28px; font-size: 12.5px; }
+  pre  { font-size: 11px; }
+  .project { page-break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <h1>MCP Build Plan — dotnet-mcp-starter</h1>
+  <p>June 14, 2026 &nbsp;·&nbsp; arefin.md@thekenverse.com &nbsp;·&nbsp; What's built, what's missing, what to build next</p>
+</div>
+
+
+<!-- ═══════════ CURRENT STATE ═══════════ -->
+<h2>Current State — dotnet-mcp-starter</h2>
+
+<div class="status-grid">
+  <div class="status-card done">
+    <div class="label">✅ Tools (2 of ~6 needed)</div>
+    <div class="detail">GetAllWorkItemStatuses, CreateWorkItem</div>
+  </div>
+  <div class="status-card done">
+    <div class="label">✅ stdio Transport</div>
+    <div class="detail">Works in VS Code + Claude Desktop locally</div>
+  </div>
+  <div class="status-card done">
+    <div class="label">✅ Config + Secrets</div>
+    <div class="detail">appsettings.json → user secrets → env vars</div>
+  </div>
+  <div class="status-card done">
+    <div class="label">✅ DI + Generic Host</div>
+    <div class="detail">PlaneApiService injected, startup validation</div>
+  </div>
+  <div class="status-card gap">
+    <div class="label">🔲 Resources primitive</div>
+    <div class="detail">Claude cannot read data, only call actions</div>
+  </div>
+  <div class="status-card gap">
+    <div class="label">🔲 Prompts primitive</div>
+    <div class="detail">No reusable workflow templates</div>
+  </div>
+  <div class="status-card gap">
+    <div class="label">🔲 Error handling</div>
+    <div class="detail">Any exception crashes the MCP stream</div>
+  </div>
+  <div class="status-card gap">
+    <div class="label">🔲 HTTP transport + Cloud</div>
+    <div class="detail">Only usable by one person locally</div>
+  </div>
+</div>
+
+
+<!-- ═══════════ PROJECT 1: ENHANCE EXISTING ═══════════ -->
+<h2>Project 1 — Enhance dotnet-mcp-starter &nbsp;<span style="font-weight:400;text-transform:none;font-size:11px;">(keep as stdio, do not change SDK or transport)</span></h2>
+
+<div class="project">
+  <div class="project-header">
+    <span class="name">dotnet-mcp-starter</span>
+    <span style="display:flex;align-items:center;gap:10px;">
+      <span class="meta">PlaneTools.cs · PlaneApiService.cs · new files</span>
+      <span class="badge badge-existing">Existing project</span>
+    </span>
+  </div>
+  <ul class="todo-list">
+
+    <li class="todo-item">
+      <div class="todo-title">Add GetWorkItems, UpdateWorkItem, DeleteWorkItem tools</div>
+      <div class="scenario">Scenario: "Move all bugs assigned to me to In Progress" — Claude lists items, filters, then calls UpdateWorkItem on each.</div>
+<pre><code><span class="cmt">// PlaneTools.cs</span>
+[<span class="att">McpServerTool</span>, <span class="cls">Description</span>(<span class="str">"Update a work item's name, description, or state."</span>)]
+<span class="kw">public static async</span> <span class="cls">Task</span>&lt;<span class="kw">string</span>&gt; <span class="met">UpdateWorkItem</span>(
+    <span class="cls">PlaneApiService</span> svc,
+    [<span class="cls">Description</span>(<span class="str">"Work item ID"</span>)] <span class="kw">string</span> id,
+    [<span class="cls">Description</span>(<span class="str">"New state ID (optional)"</span>)] <span class="kw">string</span>? stateId = <span class="kw">null</span>,
+    [<span class="cls">Description</span>(<span class="str">"New name (optional)"</span>)] <span class="kw">string</span>? name = <span class="kw">null</span>)
+    => <span class="kw">await</span> svc.<span class="met">UpdateWorkItemAsync</span>(id, stateId, name);
+
+<span class="cmt">// PlaneApiService.cs</span>
+<span class="kw">public async</span> <span class="cls">Task</span>&lt;<span class="kw">string</span>&gt; <span class="met">UpdateWorkItemAsync</span>(<span class="kw">string</span> id, <span class="kw">string</span>? stateId, <span class="kw">string</span>? name)
+{
+    <span class="kw">var</span> body = <span class="kw">new</span> <span class="cls">Dictionary</span>&lt;<span class="kw">string</span>, <span class="kw">object</span>&gt;();
+    <span class="kw">if</span> (stateId <span class="kw">is not null</span>) body[<span class="str">"state"</span>] = stateId;
+    <span class="kw">if</span> (name <span class="kw">is not null</span>)    body[<span class="str">"name"</span>]  = name;
+    <span class="kw">var</span> res = <span class="kw">await</span> _http.<span class="met">PatchAsJsonAsync</span>(<span class="str">$"api/v1/workspaces/{_ws}/projects/{_proj}/issues/{id}/"</span>, body);
+    <span class="kw">return await</span> res.Content.<span class="met">ReadAsStringAsync</span>();
+}</code></pre>
+    </li>
+
+    <li class="todo-item">
+      <div class="todo-title">Wrap all tools with try/catch — return structured error, never throw</div>
+      <div class="scenario">Scenario: User gives an invalid stateId — Claude gets a clean error message instead of a silent stream crash.</div>
+<pre><code><span class="cmt">// Pattern to apply to every tool</span>
+[<span class="att">McpServerTool</span>]
+<span class="kw">public static async</span> <span class="cls">Task</span>&lt;<span class="kw">string</span>&gt; <span class="met">CreateWorkItem</span>(<span class="cls">PlaneApiService</span> svc, <span class="kw">string</span> name, <span class="kw">string</span> stateId)
+{
+    <span class="kw">try</span>   { <span class="kw">return await</span> svc.<span class="met">CreateWorkItemAsync</span>(name, stateId); }
+    <span class="kw">catch</span> (<span class="cls">HttpRequestException</span> ex) { <span class="kw">return</span> <span class="str">$"API error: {ex.StatusCode} — {ex.Message}"</span>; }
+    <span class="kw">catch</span> (<span class="cls">Exception</span> ex)            { <span class="kw">return</span> <span class="str">$"Error: {ex.Message}"</span>; }
+}</code></pre>
+    </li>
+
+    <li class="todo-item">
+      <div class="todo-title">Add Resources — expose plane://issues and plane://issues/{id}</div>
+      <div class="scenario">Scenario: "Summarise all open issues" — Claude reads the resource for full context before answering, no tool call needed.</div>
+<pre><code><span class="cmt">// New file: PlaneResources.cs</span>
+[<span class="att">McpServerResourceType</span>]
+<span class="kw">public static class</span> <span class="cls">PlaneResources</span>
+{
+    [<span class="att">McpServerResource</span>(UriTemplate = <span class="str">"plane://issues"</span>, Name = <span class="str">"All Issues"</span>, MimeType = <span class="str">"application/json"</span>)]
+    <span class="kw">public static async</span> <span class="cls">Task</span>&lt;<span class="kw">string</span>&gt; <span class="met">GetAllIssues</span>(<span class="cls">PlaneApiService</span> svc)
+        => <span class="kw">await</span> svc.<span class="met">GetWorkItemsAsync</span>();
+
+    [<span class="att">McpServerResource</span>(UriTemplate = <span class="str">"plane://issues/{id}"</span>, Name = <span class="str">"Issue by ID"</span>, MimeType = <span class="str">"application/json"</span>)]
+    <span class="kw">public static async</span> <span class="cls">Task</span>&lt;<span class="kw">string</span>&gt; <span class="met">GetIssueById</span>(<span class="cls">PlaneApiService</span> svc, <span class="kw">string</span> id)
+        => <span class="kw">await</span> svc.<span class="met">GetWorkItemByIdAsync</span>(id);
+}</code></pre>
+    </li>
+
+    <li class="todo-item">
+      <div class="todo-title">Add Prompts — CreateBugReport and SprintStandup</div>
+      <div class="scenario">Scenario: User types /CreateBugReport in VS Code → fills in title + steps → Claude already knows to look up Bug state and create the item.</div>
+<pre><code><span class="cmt">// New file: PlanePrompts.cs</span>
+[<span class="att">McpServerPromptType</span>]
+<span class="kw">public static class</span> <span class="cls">PlanePrompts</span>
+{
+    [<span class="att">McpServerPrompt</span>, <span class="cls">Description</span>(<span class="str">"File a bug with automatic state lookup."</span>)]
+    <span class="kw">public static string</span> <span class="met">CreateBugReport</span>(
+        [<span class="cls">Description</span>(<span class="str">"Short bug title"</span>)] <span class="kw">string</span> title,
+        [<span class="cls">Description</span>(<span class="str">"Steps to reproduce"</span>)] <span class="kw">string</span> steps)
+        => <span class="str">$"Call GetAllWorkItemStatuses, find the state named 'Bug' or 'Backlog', "</span>
+         + <span class="str">$"then call CreateWorkItem with name='{title}' and description='{steps}'."</span>;
+
+    [<span class="att">McpServerPrompt</span>, <span class="cls">Description</span>(<span class="str">"Generate a standup summary of in-progress items."</span>)]
+    <span class="kw">public static string</span> <span class="met">SprintStandup</span>()
+        => <span class="str">"Read the resource plane://issues, filter to items whose state name contains "</span>
+         + <span class="str">"'Progress' or 'Review', and return a bullet-point standup summary."</span>;
+}</code></pre>
+    </li>
+
+  </ul>
+</div>
+
+
+<!-- ═══════════ PROJECT 2: HTTP SERVER ═══════════ -->
+<h2>Project 2 — New HTTP Server for Cloud</h2>
+
+<div class="project">
+  <div class="project-header">
+    <span class="name">dotnet-mcp-server-http</span>
+    <span style="display:flex;align-items:center;gap:10px;">
+      <span class="meta">dotnet new web · Microsoft.NET.Sdk.Web · ModelContextProtocol.AspNetCore</span>
+      <span class="badge badge-new">New project</span>
+    </span>
+  </div>
+  <ul class="todo-list">
+
+    <li class="todo-item">
+      <div class="todo-title">Bootstrap the project — copy tool/resource/prompt files, write new Program.cs</div>
+      <div class="scenario">The 4 logic files (PlaneApiService, PlaneTools, PlaneResources, PlanePrompts) copy over untouched — only Program.cs changes. This proves transport is fully decoupled from logic.</div>
+<pre><code><span class="cmt">// Program.cs — entire file</span>
+<span class="kw">var</span> builder = <span class="cls">WebApplication</span>.<span class="met">CreateBuilder</span>(args);
+
+<span class="kw">var</span> apiKey  = builder.Configuration[<span class="str">"PlaneApiKey"</span>]  ?? <span class="kw">throw new</span> <span class="cls">InvalidOperationException</span>(<span class="str">"PlaneApiKey missing"</span>);
+<span class="kw">var</span> baseUrl = builder.Configuration[<span class="str">"BaseUrl"</span>]      ?? <span class="kw">throw new</span> <span class="cls">InvalidOperationException</span>(<span class="str">"BaseUrl missing"</span>);
+<span class="kw">var</span> ws      = builder.Configuration[<span class="str">"Workspace"</span>]    ?? <span class="kw">throw new</span> <span class="cls">InvalidOperationException</span>(<span class="str">"Workspace missing"</span>);
+<span class="kw">var</span> proj    = builder.Configuration[<span class="str">"ProjectId"</span>]    ?? <span class="kw">throw new</span> <span class="cls">InvalidOperationException</span>(<span class="str">"ProjectId missing"</span>);
+
+builder.Services.AddHttpClient();
+builder.Services.AddSingleton(sp =>
+    <span class="kw">new</span> <span class="cls">PlaneApiService</span>(sp.<span class="met">GetRequiredService</span>&lt;<span class="cls">IHttpClientFactory</span>&gt;(), baseUrl, ws, proj, apiKey));
+builder.Services.<span class="met">AddMcpServer</span>().<span class="met">WithHttpTransport</span>().<span class="met">WithToolsFromAssembly</span>();
+
+<span class="kw">var</span> app = builder.<span class="met">Build</span>();
+
+<span class="cmt">// Simple bearer-key guard</span>
+app.<span class="met">Use</span>(<span class="kw">async</span> (ctx, next) => {
+    <span class="kw">var</span> key = builder.Configuration[<span class="str">"McpAccessKey"</span>];
+    <span class="kw">if</span> (!<span class="kw">string</span>.IsNullOrEmpty(key) &amp;&amp; ctx.Request.Headers[<span class="str">"X-MCP-Key"</span>] != key)
+    { ctx.Response.StatusCode = <span class="num">401</span>; <span class="kw">return</span>; }
+    <span class="kw">await</span> <span class="met">next</span>();
+});
+
+app.<span class="met">MapMcp</span>(<span class="str">"/mcp"</span>);
+app.<span class="met">Run</span>();</code></pre>
+    </li>
+
+    <li class="todo-item">
+      <div class="todo-title">Write Dockerfile and deploy to Azure Container Apps</div>
+      <div class="scenario">Scenario: Teammate in another city opens VS Code, adds the SSE URL to their mcp.json, and uses all Plane tools without installing .NET.</div>
+<pre><code>FROM mcr.microsoft.com/dotnet/sdk:<span class="num">10.0</span> AS build
+WORKDIR /src
+COPY . .
+RUN dotnet publish -c Release -o /app/publish
+
+FROM mcr.microsoft.com/dotnet/aspnet:<span class="num">10.0</span>
+WORKDIR /app
+COPY --from=build /app/publish .
+EXPOSE <span class="num">8080</span>
+ENTRYPOINT [<span class="str">"dotnet"</span>, <span class="str">"dotnet-mcp-server-http.dll"</span>]</code></pre>
+<pre><code><span class="cmt"># Deploy to Azure Container Apps (one-time setup)</span>
+az containerapp create \
+  --name plane-mcp-http \
+  --environment mcp-env \
+  --image &lt;registry&gt;/plane-mcp-http:latest \
+  --target-port <span class="num">8080</span> --ingress external \
+  --env-vars BaseUrl=https://api.plane.so/ Workspace=&lt;slug&gt; ProjectId=&lt;id&gt; \
+  --secrets planekey=&lt;api-key&gt; mcpaccesskey=&lt;random-secret&gt;</code></pre>
+      <div class="tip"><strong>Client config:</strong> add <code>"type": "sse", "url": "https://&lt;yourapp&gt;.azurecontainerapps.io/mcp/sse"</code> to mcp.json — the stdio entry stays, both work side-by-side.</div>
+    </li>
+
+    <li class="todo-item">
+      <div class="todo-title">Add BulkCreateWorkItems with progress notifications</div>
+      <div class="scenario">Scenario: "Create 10 sprint tasks from this list" — Claude shows live progress in the client UI as each item is created.</div>
+<pre><code>[<span class="att">McpServerTool</span>, <span class="cls">Description</span>(<span class="str">"Create multiple work items, reporting progress as each is created."</span>)]
+<span class="kw">public static async</span> <span class="cls">Task</span>&lt;<span class="kw">string</span>&gt; <span class="met">BulkCreateWorkItems</span>(
+    <span class="cls">PlaneApiService</span> svc,
+    <span class="cls">IProgress</span>&lt;<span class="kw">int</span>&gt; progress,
+    <span class="cls">CancellationToken</span> ct,
+    [<span class="cls">Description</span>(<span class="str">"Comma-separated work item names"</span>)] <span class="kw">string</span> names,
+    <span class="kw">string</span> stateId)
+{
+    <span class="kw">var</span> items = names.<span class="met">Split</span>(<span class="str">','</span>, <span class="cls">StringSplitOptions</span>.TrimEntries);
+    <span class="kw">var</span> created = <span class="num">0</span>;
+    <span class="kw">foreach</span> (<span class="kw">var</span> name <span class="kw">in</span> items)
+    {
+        ct.<span class="met">ThrowIfCancellationRequested</span>();
+        <span class="kw">await</span> svc.<span class="met">CreateWorkItemAsync</span>(name, stateId);
+        progress.<span class="met">Report</span>(++created * <span class="num">100</span> / items.Length);
+    }
+    <span class="kw">return</span> <span class="str">$"Created {created} work items."</span>;
+}</code></pre>
+    </li>
+
+    <li class="todo-item">
+      <div class="todo-title">Add AutoDescribeWorkItem using Sampling (server asks Claude for help)</div>
+      <div class="scenario">Scenario: "Create a task for fixing the login timeout" — Claude creates it, then the server asks Claude to generate a detailed description, which gets saved back to Plane automatically.</div>
+<pre><code>[<span class="att">McpServerTool</span>, <span class="cls">Description</span>(<span class="str">"Create a work item and auto-generate its description using AI."</span>)]
+<span class="kw">public static async</span> <span class="cls">Task</span>&lt;<span class="kw">string</span>&gt; <span class="met">CreateWithAutoDescription</span>(
+    <span class="cls">PlaneApiService</span> svc,
+    <span class="cls">IMcpServer</span> server,
+    <span class="kw">string</span> name,
+    <span class="kw">string</span> stateId)
+{
+    <span class="kw">var</span> sample = <span class="kw">await</span> server.<span class="met">SampleAsync</span>(<span class="kw">new</span> <span class="cls">CreateMessageRequest</span> {
+        Messages = [<span class="kw">new</span>() {
+            Role = <span class="cls">Role</span>.User,
+            Content = <span class="kw">new</span> <span class="cls">TextContent</span> { Text = <span class="str">$"Write a 2-sentence description for a work item titled: {name}"</span> }
+        }],
+        MaxTokens = <span class="num">150</span>
+    });
+    <span class="kw">var</span> description = ((sample.Content <span class="kw">as</span> <span class="cls">TextContent</span>)?.Text ?? <span class="str">""</span>);
+    <span class="kw">return await</span> svc.<span class="met">CreateWorkItemAsync</span>(name, stateId, description);
+}</code></pre>
+    </li>
+
+  </ul>
+</div>
+
+
+<!-- ═══════════ PROJECT 3: CLIENT ═══════════ -->
+<h2>Project 3 — New MCP Client App</h2>
+
+<div class="project">
+  <div class="project-header">
+    <span class="name">dotnet-mcp-client</span>
+    <span style="display:flex;align-items:center;gap:10px;">
+      <span class="meta">dotnet new console · ModelContextProtocol package · no Claude needed</span>
+      <span class="badge badge-new">New project</span>
+    </span>
+  </div>
+  <ul class="todo-list">
+
+    <li class="todo-item">
+      <div class="todo-title">Connect to dotnet-mcp-starter via stdio and list all tools</div>
+      <div class="scenario">Scenario: A CI script that boots your server, verifies all expected tools are registered, and fails the build if any are missing.</div>
+<pre><code><span class="kw">using</span> <span class="cls">ModelContextProtocol</span>.Client;
+
+<span class="kw">await using var</span> client = <span class="kw">await</span> <span class="cls">McpClientFactory</span>.<span class="met">CreateAsync</span>(
+    <span class="kw">new</span> <span class="cls">StdioClientTransport</span>(<span class="kw">new</span>() {
+        Command = <span class="str">"dotnet"</span>,
+        Arguments = [<span class="str">"run"</span>, <span class="str">"--project"</span>, <span class="str">@"F:\Projects\proof-box\AI-DataScience\dotnet-mcp-starter"</span>]
+    }));
+
+<span class="kw">var</span> tools = <span class="kw">await</span> client.<span class="met">ListToolsAsync</span>();
+<span class="kw">foreach</span> (<span class="kw">var</span> t <span class="kw">in</span> tools) <span class="cls">Console</span>.<span class="met">WriteLine</span>(<span class="str">$"  Tool: {t.Name} — {t.Description}"</span>);</code></pre>
+    </li>
+
+    <li class="todo-item">
+      <div class="todo-title">Call tools, read resources, and retrieve prompts programmatically</div>
+      <div class="scenario">Scenario: Automated nightly report — client calls GetWorkItems, reads plane://issues, formats a Markdown summary, and emails it. No Claude, no human in the loop.</div>
+<pre><code><span class="cmt">// Call a tool</span>
+<span class="kw">var</span> result = <span class="kw">await</span> client.<span class="met">CallToolAsync</span>(<span class="str">"GetAllWorkItemStatuses"</span>, <span class="kw">new</span> {});
+<span class="cls">Console</span>.<span class="met">WriteLine</span>(result.Content.First().Text);
+
+<span class="cmt">// Read a resource</span>
+<span class="kw">var</span> issues = <span class="kw">await</span> client.<span class="met">ReadResourceAsync</span>(<span class="str">"plane://issues"</span>);
+<span class="cls">Console</span>.<span class="met">WriteLine</span>(issues.Contents.First().Text);
+
+<span class="cmt">// Get a prompt with arguments</span>
+<span class="kw">var</span> prompt = <span class="kw">await</span> client.<span class="met">GetPromptAsync</span>(<span class="str">"CreateBugReport"</span>,
+    <span class="kw">new</span> { title = <span class="str">"Login timeout"</span>, steps = <span class="str">"1. Open app 2. Wait 30s 3. Error shown"</span> });
+<span class="cls">Console</span>.<span class="met">WriteLine</span>(prompt.Messages.First().Content.Text);</code></pre>
+    </li>
+
+    <li class="todo-item">
+      <div class="todo-title">Switch transport to HTTP — connect to the deployed Azure server</div>
+      <div class="scenario">Scenario: The same client code, one line changed, now talks to the cloud server instead of a local process — demonstrates transport abstraction.</div>
+<pre><code><span class="cmt">// Swap StdioClientTransport for SseClientTransport — everything else identical</span>
+<span class="kw">await using var</span> client = <span class="kw">await</span> <span class="cls">McpClientFactory</span>.<span class="met">CreateAsync</span>(
+    <span class="kw">new</span> <span class="cls">SseClientTransport</span>(<span class="kw">new</span>() {
+        Endpoint = <span class="kw">new</span> <span class="cls">Uri</span>(<span class="str">"https://plane-mcp-http.azurecontainerapps.io/mcp/sse"</span>),
+        AdditionalHeaders = <span class="kw">new</span> { X_MCP_Key = <span class="str">"your-access-key"</span> }
+    }));</code></pre>
+    </li>
+
+    <li class="todo-item">
+      <div class="todo-title">Build an interactive CLI loop</div>
+      <div class="scenario">Scenario: Team member runs the client app, types plain commands like "create bug: login fails on Safari", and the client maps it to the right tool call — no Claude, fully deterministic.</div>
+<pre><code><span class="kw">while</span> (<span class="kw">true</span>)
+{
+    <span class="cls">Console</span>.<span class="met">Write</span>(<span class="str">"plane> "</span>);
+    <span class="kw">var</span> input = <span class="cls">Console</span>.<span class="met">ReadLine</span>() ?? <span class="kw">break</span>;
+
+    <span class="kw">if</span> (input.<span class="met">StartsWith</span>(<span class="str">"list states"</span>))
+    {
+        <span class="kw">var</span> r = <span class="kw">await</span> client.<span class="met">CallToolAsync</span>(<span class="str">"GetAllWorkItemStatuses"</span>, <span class="kw">new</span> {});
+        <span class="cls">Console</span>.<span class="met">WriteLine</span>(r.Content.First().Text);
+    }
+    <span class="kw">else if</span> (input.<span class="met">StartsWith</span>(<span class="str">"create bug: "</span>))
+    {
+        <span class="kw">var</span> title = input[<span class="str">"create bug: "</span>.Length..];
+        <span class="kw">var</span> r = <span class="kw">await</span> client.<span class="met">CallToolAsync</span>(<span class="str">"CreateWorkItem"</span>, <span class="kw">new</span> { name = title, stateId = <span class="str">"bug-state-id"</span> });
+        <span class="cls">Console</span>.<span class="met">WriteLine</span>(r.Content.First().Text);
+    }
+}</code></pre>
+    </li>
+
+  </ul>
+</div>
+
+
+<!-- ═══════════ STDIO TEAM SHARING ═══════════ -->
+<h2>Sharing the stdio Server with Teammates</h2>
+
+<div class="project">
+  <div class="project-header">
+    <span class="name">How stdio multi-user works</span>
+    <span class="meta">Each teammate runs their own local process — you distribute the binary, they supply their own config</span>
+  </div>
+  <ul class="todo-list">
+
+    <li class="todo-item">
+      <div class="todo-title">Publish as a self-contained exe and distribute via GitHub Releases</div>
+      <div class="scenario">Scenario: Teammate on Linux/Mac downloads the binary from GitHub, sets three env vars, and has a working Plane MCP server — no .NET SDK installed.</div>
+<pre><code><span class="cmt"># Build for each platform — outputs a single portable executable</span>
+dotnet publish -c Release -r win-x64   --self-contained true -o ./dist/win
+dotnet publish -c Release -r linux-x64 --self-contained true -o ./dist/linux
+dotnet publish -c Release -r osx-arm64 --self-contained true -o ./dist/mac
+
+<span class="cmt"># Tag and upload to GitHub Releases</span>
+gh release create v1.0.0 \
+  ./dist/win/dotnet-mcp-starter.exe \
+  ./dist/linux/dotnet-mcp-starter \
+  ./dist/mac/dotnet-mcp-starter \
+  --title "v1.0.0" --notes "Initial release"</code></pre>
+      <div class="tip"><strong>Teammate setup:</strong> download the binary for their OS, make executable (<code>chmod +x</code> on Linux/Mac), set env vars below, add to mcp.json.</div>
+    </li>
+
+    <li class="todo-item">
+      <div class="todo-title">VS Code — teammate mcp.json using env vars + secret prompt</div>
+      <div class="scenario">Teammate adds this to their <code>.vscode/mcp.json</code> (or global <code>~/.config/Code/User/settings.json</code>). VS Code prompts for the API key once and caches it per-workspace.</div>
+<pre><code>{
+  <span class="str">"servers"</span>: {
+    <span class="str">"plane-mcp-server"</span>: {
+      <span class="str">"type"</span>: <span class="str">"stdio"</span>,
+      <span class="str">"command"</span>: <span class="str">"/path/to/dotnet-mcp-starter"</span>,
+      <span class="str">"env"</span>: {
+        <span class="str">"BaseUrl"</span>:   <span class="str">"https://api.plane.so/"</span>,
+        <span class="str">"Workspace"</span>: <span class="str">"your-workspace-slug"</span>,
+        <span class="str">"ProjectId"</span>: <span class="str">"your-project-id"</span>,
+        <span class="str">"PlaneApiKey"</span>: <span class="str">"${input:planeApiKey}"</span>
+      }
+    }
+  },
+  <span class="str">"inputs"</span>: [{
+    <span class="str">"id"</span>: <span class="str">"planeApiKey"</span>, <span class="str">"type"</span>: <span class="str">"promptString"</span>,
+    <span class="str">"description"</span>: <span class="str">"Plane API Key"</span>, <span class="str">"password"</span>: <span class="kw">true</span>
+  }]
+}</code></pre>
+    </li>
+
+    <li class="todo-item">
+      <div class="todo-title">Claude Desktop — per-user local config</div>
+      <div class="scenario">Teammate uses Claude Desktop (not VS Code). Claude spawns the server process on startup and keeps it alive for the session.</div>
+<pre><code><span class="cmt">// Windows: %APPDATA%\Claude\claude_desktop_config.json
+// Mac:     ~/Library/Application Support/Claude/claude_desktop_config.json</span>
+{
+  <span class="str">"mcpServers"</span>: {
+    <span class="str">"plane-mcp-server"</span>: {
+      <span class="str">"command"</span>: <span class="str">"/path/to/dotnet-mcp-starter"</span>,
+      <span class="str">"env"</span>: {
+        <span class="str">"PlaneApiKey"</span>: <span class="str">"their-own-api-key"</span>,
+        <span class="str">"BaseUrl"</span>:   <span class="str">"https://api.plane.so/"</span>,
+        <span class="str">"Workspace"</span>: <span class="str">"your-workspace-slug"</span>,
+        <span class="str">"ProjectId"</span>: <span class="str">"your-project-id"</span>
+      }
+    }
+  }
+}</code></pre>
+    </li>
+
+    <li class="todo-item">
+      <div class="todo-title">Cursor IDE — same format, different file location</div>
+<pre><code><span class="cmt">// .cursor/mcp.json  (per-project)  OR  ~/.cursor/mcp.json  (global)</span>
+{
+  <span class="str">"mcpServers"</span>: {
+    <span class="str">"plane-mcp-server"</span>: {
+      <span class="str">"command"</span>: <span class="str">"/path/to/dotnet-mcp-starter"</span>,
+      <span class="str">"env"</span>: { <span class="str">"PlaneApiKey"</span>: <span class="str">"..."</span>, <span class="str">"BaseUrl"</span>: <span class="str">"..."</span>, <span class="str">"Workspace"</span>: <span class="str">"..."</span>, <span class="str">"ProjectId"</span>: <span class="str">"..."</span> }
+    }
+  }
+}</code></pre>
+    </li>
+
+    <li class="todo-item">
+      <div class="todo-title">Package as a .NET Global Tool — one-command install for any teammate</div>
+      <div class="scenario">Teammate runs <code>dotnet tool install -g plane-mcp</code> from any machine with .NET installed. No binary download, no path config — just works.</div>
+<pre><code><span class="cmt">&lt;!-- Add to .csproj --&gt;</span>
+&lt;<span class="cls">PropertyGroup</span>&gt;
+  &lt;<span class="cls">PackAsTool</span>&gt;true&lt;/<span class="cls">PackAsTool</span>&gt;
+  &lt;<span class="cls">ToolCommandName</span>&gt;plane-mcp&lt;/<span class="cls">ToolCommandName</span>&gt;
+  &lt;<span class="cls">PackageId</span>&gt;PlaneMcpServer&lt;/<span class="cls">PackageId</span>&gt;
+&lt;/<span class="cls">PropertyGroup</span>&gt;</code></pre>
+<pre><code><span class="cmt"># Publish to NuGet (or internal feed)</span>
+dotnet pack -c Release
+dotnet nuget push bin/Release/PlaneMcpServer.*.nupkg --api-key &lt;key&gt; --source https://api.nuget.org/v3/index.json
+
+<span class="cmt"># Teammate installs globally</span>
+dotnet tool install -g PlaneMcpServer
+
+<span class="cmt"># Now the mcp.json command is just:</span>
+<span class="cmt"># "command": "plane-mcp"  — no path needed</span></code></pre>
+    </li>
+
+  </ul>
+</div>
+
+
+<!-- ═══════════ ALL CLIENT TYPES ═══════════ -->
+<h2>All Client Types — Who Can Connect to Your Server</h2>
+
+<p style="font-size:13px;color:#374151;margin-bottom:16px;">
+  Your MCP server speaks a standard protocol. <strong>Any MCP-compatible client connects</strong> — you write the server once and get all of these for free. stdio clients spawn the exe; HTTP/SSE clients connect to the Azure URL.
+</p>
+
+<table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:24px;">
+  <thead>
+    <tr style="background:#f9fafb;border-bottom:2px solid #e5e7eb;">
+      <th style="padding:9px 12px;text-align:left;font-weight:600;color:#374151;">Client</th>
+      <th style="padding:9px 12px;text-align:left;font-weight:600;color:#374151;">Transport</th>
+      <th style="padding:9px 12px;text-align:left;font-weight:600;color:#374151;">Config file</th>
+      <th style="padding:9px 12px;text-align:left;font-weight:600;color:#374151;">Best for</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr style="border-bottom:1px solid #f3f4f6;"><td style="padding:8px 12px;font-weight:600;">VS Code (Copilot Chat)</td><td style="padding:8px 12px;">stdio or SSE</td><td style="padding:8px 12px;font-family:monospace;font-size:11.5px;">.vscode/mcp.json</td><td style="padding:8px 12px;">Developers, in-editor AI</td></tr>
+    <tr style="border-bottom:1px solid #f3f4f6;"><td style="padding:8px 12px;font-weight:600;">GitHub Copilot (agent mode)</td><td style="padding:8px 12px;">stdio or SSE</td><td style="padding:8px 12px;font-family:monospace;font-size:11.5px;">.vscode/mcp.json</td><td style="padding:8px 12px;">Copilot uses tools mid-PR</td></tr>
+    <tr style="border-bottom:1px solid #f3f4f6;"><td style="padding:8px 12px;font-weight:600;">Claude Desktop</td><td style="padding:8px 12px;">stdio only</td><td style="padding:8px 12px;font-family:monospace;font-size:11.5px;">claude_desktop_config.json</td><td style="padding:8px 12px;">Non-dev teammates, chat UI</td></tr>
+    <tr style="border-bottom:1px solid #f3f4f6;"><td style="padding:8px 12px;font-weight:600;">Cursor IDE</td><td style="padding:8px 12px;">stdio or SSE</td><td style="padding:8px 12px;font-family:monospace;font-size:11.5px;">.cursor/mcp.json</td><td style="padding:8px 12px;">AI-native editor users</td></tr>
+    <tr style="border-bottom:1px solid #f3f4f6;"><td style="padding:8px 12px;font-weight:600;">.NET client (this project)</td><td style="padding:8px 12px;">stdio or SSE</td><td style="padding:8px 12px;font-family:monospace;font-size:11.5px;">hardcoded / appsettings</td><td style="padding:8px 12px;">Automation, CI, batch jobs</td></tr>
+    <tr style="border-bottom:1px solid #f3f4f6;"><td style="padding:8px 12px;font-weight:600;">Python client</td><td style="padding:8px 12px;">stdio or SSE</td><td style="padding:8px 12px;font-family:monospace;font-size:11.5px;">script config</td><td style="padding:8px 12px;">Data pipelines, notebooks</td></tr>
+    <tr style="border-bottom:1px solid #f3f4f6;"><td style="padding:8px 12px;font-weight:600;">TypeScript/Node client</td><td style="padding:8px 12px;">stdio or SSE</td><td style="padding:8px 12px;font-family:monospace;font-size:11.5px;">script config</td><td style="padding:8px 12px;">Web backends, serverless</td></tr>
+    <tr style="border-bottom:1px solid #f3f4f6;"><td style="padding:8px 12px;font-weight:600;">Semantic Kernel agent</td><td style="padding:8px 12px;">stdio or SSE</td><td style="padding:8px 12px;font-family:monospace;font-size:11.5px;">C# plugin config</td><td style="padding:8px 12px;">Enterprise .NET AI apps</td></tr>
+    <tr style="border-bottom:1px solid #f3f4f6;"><td style="padding:8px 12px;font-weight:600;">LangChain agent</td><td style="padding:8px 12px;">stdio or SSE</td><td style="padding:8px 12px;font-family:monospace;font-size:11.5px;">Python config</td><td style="padding:8px 12px;">Python ML/AI pipelines</td></tr>
+    <tr><td style="padding:8px 12px;font-weight:600;">Custom web agent (fetch)</td><td style="padding:8px 12px;">SSE only</td><td style="padding:8px 12px;font-family:monospace;font-size:11.5px;">JS fetch / EventSource</td><td style="padding:8px 12px;">Browser apps, dashboards</td></tr>
+  </tbody>
+</table>
+
+<div class="project">
+  <div class="project-header">
+    <span class="name">Client code — other languages</span>
+    <span class="meta">All connect to the same server, same tools</span>
+  </div>
+  <ul class="todo-list">
+
+    <li class="todo-item">
+      <div class="todo-title">Python client — stdio (spawns the exe) and SSE (connects to Azure)</div>
+      <div class="scenario">Scenario: A Python data pipeline reads all Plane issues as structured data, enriches them, and bulk-creates sprint tasks — no Claude in the loop.</div>
+<pre><code><span class="cmt"># pip install mcp</span>
+<span class="kw">import</span> asyncio
+<span class="kw">from</span> mcp <span class="kw">import</span> ClientSession
+<span class="kw">from</span> mcp.client.stdio <span class="kw">import</span> stdio_client
+<span class="kw">from</span> mcp.client.sse   <span class="kw">import</span> sse_client
+
+<span class="cmt"># --- stdio (local exe) ---</span>
+async <span class="kw">def</span> <span class="met">via_stdio</span>():
+    async <span class="kw">with</span> stdio_client({<span class="str">"command"</span>: <span class="str">"/path/to/dotnet-mcp-starter"</span>,
+                              <span class="str">"env"</span>: {<span class="str">"PlaneApiKey"</span>: <span class="str">"..."</span>, <span class="str">"BaseUrl"</span>: <span class="str">"..."</span>,
+                                      <span class="str">"Workspace"</span>: <span class="str">"..."</span>, <span class="str">"ProjectId"</span>: <span class="str">"..."</span>}}) as (r, w):
+        async <span class="kw">with</span> ClientSession(r, w) as session:
+            await session.initialize()
+            result = await session.call_tool(<span class="str">"GetAllWorkItemStatuses"</span>, {})
+            print(result.content[<span class="num">0</span>].text)
+
+<span class="cmt"># --- SSE (Azure cloud) ---</span>
+async <span class="kw">def</span> <span class="met">via_sse</span>():
+    async <span class="kw">with</span> sse_client(<span class="str">"https://plane-mcp-http.azurecontainerapps.io/mcp/sse"</span>,
+                          headers={<span class="str">"X-MCP-Key"</span>: <span class="str">"your-access-key"</span>}) as (r, w):
+        async <span class="kw">with</span> ClientSession(r, w) as session:
+            await session.initialize()
+            result = await session.call_tool(<span class="str">"CreateWorkItem"</span>,
+                {<span class="str">"name"</span>: <span class="str">"Fix login bug"</span>, <span class="str">"stateId"</span>: <span class="str">"bug-state-id"</span>})
+            print(result.content[<span class="num">0</span>].text)</code></pre>
+    </li>
+
+    <li class="todo-item">
+      <div class="todo-title">TypeScript / Node client — connect via SSE</div>
+      <div class="scenario">Scenario: A Next.js API route that lets users trigger Plane actions from a web dashboard — calls the MCP server over SSE and returns results as JSON.</div>
+<pre><code><span class="cmt">// npm install @modelcontextprotocol/sdk</span>
+<span class="kw">import</span> { Client } <span class="kw">from</span> <span class="str">"@modelcontextprotocol/sdk/client/index.js"</span>;
+<span class="kw">import</span> { SSEClientTransport } <span class="kw">from</span> <span class="str">"@modelcontextprotocol/sdk/client/sse.js"</span>;
+
+<span class="kw">const</span> transport = <span class="kw">new</span> <span class="cls">SSEClientTransport</span>(
+  <span class="kw">new</span> <span class="cls">URL</span>(<span class="str">"https://plane-mcp-http.azurecontainerapps.io/mcp/sse"</span>),
+  { requestInit: { headers: { <span class="str">"X-MCP-Key"</span>: <span class="str">"your-access-key"</span> } } }
+);
+<span class="kw">const</span> client = <span class="kw">new</span> <span class="cls">Client</span>({ name: <span class="str">"plane-web-client"</span>, version: <span class="str">"1.0"</span> });
+<span class="kw">await</span> client.<span class="met">connect</span>(transport);
+
+<span class="cmt">// Call any tool — identical API surface across all clients</span>
+<span class="kw">const</span> result = <span class="kw">await</span> client.<span class="met">callTool</span>({ name: <span class="str">"GetAllWorkItemStatuses"</span>, arguments: {} });
+console.<span class="met">log</span>(result.content[<span class="num">0</span>].text);</code></pre>
+    </li>
+
+    <li class="todo-item">
+      <div class="todo-title">Semantic Kernel (.NET) — expose MCP tools as SK plugins for enterprise agents</div>
+      <div class="scenario">Scenario: An enterprise .NET agent built on Semantic Kernel uses your Plane tools alongside other plugins (email, calendar) — Claude, GPT-4, or any model orchestrates them.</div>
+<pre><code><span class="cmt">// nuget: Microsoft.SemanticKernel + ModelContextProtocol</span>
+<span class="kw">var</span> mcpClient = <span class="kw">await</span> <span class="cls">McpClientFactory</span>.<span class="met">CreateAsync</span>(
+    <span class="kw">new</span> <span class="cls">SseClientTransport</span>(<span class="kw">new</span>() {
+        Endpoint = <span class="kw">new</span> <span class="cls">Uri</span>(<span class="str">"https://plane-mcp-http.azurecontainerapps.io/mcp/sse"</span>),
+        AdditionalHeaders = <span class="kw">new</span> { X_MCP_Key = <span class="str">"your-access-key"</span> }
+    }));
+
+<span class="cmt">// Convert every MCP tool into a Semantic Kernel KernelFunction — one line</span>
+<span class="kw">var</span> tools = <span class="kw">await</span> mcpClient.<span class="met">ListToolsAsync</span>();
+<span class="kw">var</span> plugin = <span class="cls">KernelPluginFactory</span>.<span class="met">CreateFromFunctions</span>(<span class="str">"Plane"</span>,
+    tools.<span class="met">Select</span>(t => t.<span class="met">AsKernelFunction</span>()));
+
+<span class="kw">var</span> kernel = <span class="cls">Kernel</span>.<span class="met">CreateBuilder</span>()
+    .<span class="met">AddAzureOpenAIChatCompletion</span>(<span class="str">"gpt-4o"</span>, endpoint, apiKey)
+    .<span class="met">Build</span>();
+kernel.Plugins.<span class="met">Add</span>(plugin);
+
+<span class="cmt">// Now the kernel agent can call your Plane tools autonomously</span>
+<span class="kw">var</span> response = <span class="kw">await</span> kernel.<span class="met">InvokePromptAsync</span>(
+    <span class="str">"Create a bug called 'Checkout crash on iOS 17' in the backlog."</span>);</code></pre>
+    </li>
+
+    <li class="todo-item">
+      <div class="todo-title">LangChain (Python) — MCP tools as LangChain tools for any LLM agent</div>
+      <div class="scenario">Scenario: A Python LangChain agent that triages a GitHub issue, creates the corresponding Plane work item, and posts a Slack summary — three MCP servers, one agent.</div>
+<pre><code><span class="cmt"># pip install mcp langchain-mcp-adapters langchain-anthropic</span>
+<span class="kw">from</span> langchain_mcp_adapters.tools <span class="kw">import</span> load_mcp_tools
+<span class="kw">from</span> langchain_anthropic <span class="kw">import</span> ChatAnthropic
+<span class="kw">from</span> langgraph.prebuilt <span class="kw">import</span> create_react_agent
+<span class="kw">from</span> mcp.client.sse <span class="kw">import</span> sse_client
+<span class="kw">from</span> mcp <span class="kw">import</span> ClientSession
+
+async <span class="kw">with</span> sse_client(<span class="str">"https://plane-mcp-http.azurecontainerapps.io/mcp/sse"</span>,
+                      headers={<span class="str">"X-MCP-Key"</span>: <span class="str">"your-access-key"</span>}) as (r, w):
+    async <span class="kw">with</span> ClientSession(r, w) as session:
+        await session.initialize()
+        tools = await load_mcp_tools(session)   <span class="cmt"># all Plane tools become LangChain tools</span>
+        agent = create_react_agent(ChatAnthropic(model=<span class="str">"claude-opus-4-8"</span>), tools)
+        result = await agent.ainvoke({
+            <span class="str">"messages"</span>: [{<span class="str">"role"</span>: <span class="str">"user"</span>, <span class="str">"content"</span>: <span class="str">"Create a P1 bug: Payment API timeout"</span>}]
+        })</code></pre>
+    </li>
+
+  </ul>
+</div>
+
+
+<!-- ═══════════ HTTP SERVER END-TO-END ═══════════ -->
+<h2>HTTP Server — Full Azure Deployment End-to-End</h2>
+
+<div class="project">
+  <div class="project-header">
+    <span class="name">dotnet-mcp-server-http — complete setup</span>
+    <span style="display:flex;align-items:center;gap:10px;">
+      <span class="meta">From dotnet new to live HTTPS endpoint — every step</span>
+      <span class="badge badge-new">New project</span>
+    </span>
+  </div>
+  <ul class="todo-list">
+
+    <li class="todo-item">
+      <div class="todo-title">Step 1 — Create the project</div>
+<pre><code>dotnet new web -n dotnet-mcp-server-http
+cd dotnet-mcp-server-http
+dotnet add package ModelContextProtocol.AspNetCore
+
+<span class="cmt"># Copy logic files — no changes needed to any of them</span>
+copy ..\dotnet-mcp-starter\PlaneApiService.cs .
+copy ..\dotnet-mcp-starter\PlaneTools.cs .
+copy ..\dotnet-mcp-starter\PlaneResources.cs .
+copy ..\dotnet-mcp-starter\PlanePrompts.cs .</code></pre>
+    </li>
+
+    <li class="todo-item">
+      <div class="todo-title">Step 2 — Program.cs (complete file)</div>
+<pre><code><span class="kw">var</span> builder = <span class="cls">WebApplication</span>.<span class="met">CreateBuilder</span>(args);
+
+<span class="kw">var</span> apiKey  = builder.Configuration[<span class="str">"PlaneApiKey"</span>]  ?? <span class="kw">throw new</span> <span class="cls">InvalidOperationException</span>(<span class="str">"PlaneApiKey missing"</span>);
+<span class="kw">var</span> baseUrl = builder.Configuration[<span class="str">"BaseUrl"</span>]      ?? <span class="kw">throw new</span> <span class="cls">InvalidOperationException</span>(<span class="str">"BaseUrl missing"</span>);
+<span class="kw">var</span> ws      = builder.Configuration[<span class="str">"Workspace"</span>]    ?? <span class="kw">throw new</span> <span class="cls">InvalidOperationException</span>(<span class="str">"Workspace missing"</span>);
+<span class="kw">var</span> proj    = builder.Configuration[<span class="str">"ProjectId"</span>]    ?? <span class="kw">throw new</span> <span class="cls">InvalidOperationException</span>(<span class="str">"ProjectId missing"</span>);
+
+builder.Services.AddHttpClient();
+builder.Services.AddSingleton(sp =>
+    <span class="kw">new</span> <span class="cls">PlaneApiService</span>(sp.<span class="met">GetRequiredService</span>&lt;<span class="cls">IHttpClientFactory</span>&gt;(), baseUrl, ws, proj, apiKey));
+builder.Services.<span class="met">AddMcpServer</span>().<span class="met">WithHttpTransport</span>().<span class="met">WithToolsFromAssembly</span>();
+
+<span class="kw">var</span> app = builder.<span class="met">Build</span>();
+
+<span class="cmt">// Auth — checked before every request</span>
+app.<span class="met">Use</span>(<span class="kw">async</span> (ctx, next) => {
+    <span class="kw">var</span> key = builder.Configuration[<span class="str">"McpAccessKey"</span>];
+    <span class="kw">if</span> (!<span class="kw">string</span>.<span class="met">IsNullOrEmpty</span>(key) &amp;&amp; ctx.Request.Headers[<span class="str">"X-MCP-Key"</span>] != key)
+    { ctx.Response.StatusCode = <span class="num">401</span>; <span class="kw">return</span>; }
+    <span class="kw">await</span> <span class="met">next</span>();
+});
+
+<span class="cmt">// Health check — used by Azure Container Apps to detect readiness</span>
+app.<span class="met">MapGet</span>(<span class="str">"/health"</span>, () => <span class="cls">Results</span>.<span class="met">Ok</span>(<span class="kw">new</span> { status = <span class="str">"ok"</span> }));
+
+<span class="cmt">// MCP endpoints: /mcp/sse (client connects here) + /mcp/message (tool calls)</span>
+app.<span class="met">MapMcp</span>(<span class="str">"/mcp"</span>);
+app.<span class="met">Run</span>();</code></pre>
+    </li>
+
+    <li class="todo-item">
+      <div class="todo-title">Step 3 — Dockerfile (multi-stage)</div>
+<pre><code>FROM mcr.microsoft.com/dotnet/sdk:<span class="num">10.0</span> AS build
+WORKDIR /src
+COPY *.csproj .
+RUN dotnet restore
+COPY . .
+RUN dotnet publish -c Release -o /app/publish --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:<span class="num">10.0</span>
+WORKDIR /app
+COPY --from=build /app/publish .
+EXPOSE <span class="num">8080</span>
+ENV ASPNETCORE_URLS=http://+:<span class="num">8080</span>
+ENTRYPOINT [<span class="str">"dotnet"</span>, <span class="str">"dotnet-mcp-server-http.dll"</span>]</code></pre>
+      <div class="tip"><strong>Test locally:</strong> <code>docker build -t plane-mcp-http . && docker run -p 8080:8080 -e PlaneApiKey=xxx -e BaseUrl=https://api.plane.so/ -e Workspace=yyy -e ProjectId=zzz -e McpAccessKey=secret plane-mcp-http</code></div>
+    </li>
+
+    <li class="todo-item">
+      <div class="todo-title">Step 4 — Push to Azure Container Registry + deploy to Container Apps</div>
+<pre><code><span class="cmt"># One-time: create resource group, registry, Container Apps environment</span>
+az group create -n mcp-rg -l eastus
+az acr create -n planemcpacr -g mcp-rg --sku Basic --admin-enabled true
+az containerapp env create -n mcp-env -g mcp-rg -l eastus
+
+<span class="cmt"># Build and push image</span>
+az acr build -t plane-mcp-http:latest -r planemcpacr .
+
+<span class="cmt"># Deploy — secrets injected as Azure secrets (never in env vars directly)</span>
+az containerapp create \
+  --name plane-mcp-http \
+  --resource-group mcp-rg \
+  --environment mcp-env \
+  --image planemcpacr.azurecr.io/plane-mcp-http:latest \
+  --registry-server planemcpacr.azurecr.io \
+  --registry-identity system \
+  --target-port 8080 --ingress external \
+  --min-replicas 0 --max-replicas 3 \
+  --secrets \
+      planekey=&lt;plane-api-key&gt; \
+      mcpkey=&lt;random-strong-secret&gt; \
+  --env-vars \
+      BaseUrl=https://api.plane.so/ \
+      Workspace=&lt;slug&gt; \
+      ProjectId=&lt;id&gt; \
+      PlaneApiKey=secretref:planekey \
+      McpAccessKey=secretref:mcpkey \
+  --health-probe-type Liveness \
+  --health-probe-path /health</code></pre>
+      <div class="tip"><strong>Get your live URL:</strong> <code>az containerapp show -n plane-mcp-http -g mcp-rg --query properties.configuration.ingress.fqdn -o tsv</code></div>
+    </li>
+
+    <li class="todo-item">
+      <div class="todo-title">Step 5 — Update clients to connect to the live Azure URL</div>
+<pre><code><span class="cmt">// VS Code — add a second entry alongside the existing stdio one</span>
+{
+  <span class="str">"servers"</span>: {
+    <span class="str">"plane-local"</span>: {
+      <span class="str">"type"</span>: <span class="str">"stdio"</span>, <span class="str">"command"</span>: <span class="str">"/path/to/dotnet-mcp-starter"</span>,
+      <span class="str">"env"</span>: { <span class="str">"PlaneApiKey"</span>: <span class="str">"${input:planeApiKey}"</span>, <span class="str">"..."</span>: <span class="str">"..."</span> }
+    },
+    <span class="str">"plane-cloud"</span>: {
+      <span class="str">"type"</span>: <span class="str">"sse"</span>,
+      <span class="str">"url"</span>: <span class="str">"https://&lt;fqdn&gt;.azurecontainerapps.io/mcp/sse"</span>,
+      <span class="str">"headers"</span>: { <span class="str">"X-MCP-Key"</span>: <span class="str">"${input:mcpKey}"</span> }
+    }
+  },
+  <span class="str">"inputs"</span>: [
+    { <span class="str">"id"</span>: <span class="str">"planeApiKey"</span>, <span class="str">"type"</span>: <span class="str">"promptString"</span>, <span class="str">"description"</span>: <span class="str">"Plane API Key"</span>, <span class="str">"password"</span>: <span class="kw">true</span> },
+    { <span class="str">"id"</span>: <span class="str">"mcpKey"</span>,     <span class="str">"type"</span>: <span class="str">"promptString"</span>, <span class="str">"description"</span>: <span class="str">"MCP Access Key"</span>, <span class="str">"password"</span>: <span class="kw">true</span> }
+  ]
+}</code></pre>
+<pre><code><span class="cmt"># .NET client — one line swap from local process to cloud</span>
+<span class="kw">await using var</span> client = <span class="kw">await</span> <span class="cls">McpClientFactory</span>.<span class="met">CreateAsync</span>(
+    <span class="kw">new</span> <span class="cls">SseClientTransport</span>(<span class="kw">new</span>() {
+        Endpoint = <span class="kw">new</span> <span class="cls">Uri</span>(<span class="str">"https://&lt;fqdn&gt;.azurecontainerapps.io/mcp/sse"</span>),
+        AdditionalHeaders = <span class="kw">new</span> <span class="cls">Dictionary</span>&lt;<span class="kw">string</span>, <span class="kw">string</span>&gt; { [<span class="str">"X-MCP-Key"</span>] = <span class="str">"your-access-key"</span> }
+    }));</code></pre>
+<pre><code><span class="cmt"># Python client — same, different SDK</span>
+async <span class="kw">with</span> sse_client(<span class="str">"https://&lt;fqdn&gt;.azurecontainerapps.io/mcp/sse"</span>,
+                      headers={<span class="str">"X-MCP-Key"</span>: <span class="str">"your-access-key"</span>}) as (r, w):
+    async <span class="kw">with</span> ClientSession(r, w) as session:
+        await session.initialize()
+        <span class="cmt"># all tools/resources/prompts available — same API</span></code></pre>
+    </li>
+
+  </ul>
+</div>
+
+
+<!-- ═══════════ TIMELINE ═══════════ -->
+<h2>Build Order</h2>
+<table style="width:100%;border-collapse:collapse;font-size:13px;">
+  <thead>
+    <tr style="background:#f9fafb;border-bottom:2px solid #e5e7eb;">
+      <th style="padding:9px 12px;text-align:left;font-weight:600;color:#374151;">Step</th>
+      <th style="padding:9px 12px;text-align:left;font-weight:600;color:#374151;">Project</th>
+      <th style="padding:9px 12px;text-align:left;font-weight:600;color:#374151;">Deliverable</th>
+      <th style="padding:9px 12px;text-align:left;font-weight:600;color:#374151;">Est.</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr style="border-bottom:1px solid #f3f4f6;">
+      <td style="padding:9px 12px;color:#6b7280;">1</td>
+      <td style="padding:9px 12px;font-family:monospace;font-size:12px;">dotnet-mcp-starter</td>
+      <td style="padding:9px 12px;">Full CRUD tools + error handling</td>
+      <td style="padding:9px 12px;color:#6b7280;">2 h</td>
+    </tr>
+    <tr style="border-bottom:1px solid #f3f4f6;">
+      <td style="padding:9px 12px;color:#6b7280;">2</td>
+      <td style="padding:9px 12px;font-family:monospace;font-size:12px;">dotnet-mcp-starter</td>
+      <td style="padding:9px 12px;">Resources + Prompts — all 4 primitives live</td>
+      <td style="padding:9px 12px;color:#6b7280;">2 h</td>
+    </tr>
+    <tr style="border-bottom:1px solid #f3f4f6;">
+      <td style="padding:9px 12px;color:#6b7280;">3</td>
+      <td style="padding:9px 12px;font-family:monospace;font-size:12px;">dotnet-mcp-starter</td>
+      <td style="padding:9px 12px;">Publish self-contained exe → distribute via GitHub Releases / .NET global tool → teammates configure VS Code, Claude Desktop, Cursor</td>
+      <td style="padding:9px 12px;color:#6b7280;">1 h</td>
+    </tr>
+    <tr style="border-bottom:1px solid #f3f4f6;">
+      <td style="padding:9px 12px;color:#6b7280;">4</td>
+      <td style="padding:9px 12px;font-family:monospace;font-size:12px;">dotnet-mcp-client</td>
+      <td style="padding:9px 12px;">.NET client via stdio — list tools, call tools, read resources, interactive CLI</td>
+      <td style="padding:9px 12px;color:#6b7280;">3 h</td>
+    </tr>
+    <tr style="border-bottom:1px solid #f3f4f6;">
+      <td style="padding:9px 12px;color:#6b7280;">5</td>
+      <td style="padding:9px 12px;font-family:monospace;font-size:12px;">Python + TypeScript</td>
+      <td style="padding:9px 12px;">Python + TS clients via SSE; Semantic Kernel + LangChain agent integration</td>
+      <td style="padding:9px 12px;color:#6b7280;">2 h</td>
+    </tr>
+    <tr style="border-bottom:1px solid #f3f4f6;">
+      <td style="padding:9px 12px;color:#6b7280;">6</td>
+      <td style="padding:9px 12px;font-family:monospace;font-size:12px;">dotnet-mcp-server-http</td>
+      <td style="padding:9px 12px;">New ASP.NET project → Dockerfile → Azure Container Registry → Container Apps → live HTTPS with health check + auth</td>
+      <td style="padding:9px 12px;color:#6b7280;">3 h</td>
+    </tr>
+    <tr>
+      <td style="padding:9px 12px;color:#6b7280;">7</td>
+      <td style="padding:9px 12px;font-family:monospace;font-size:12px;">dotnet-mcp-server-http</td>
+      <td style="padding:9px 12px;">Bulk progress notifications + Sampling — full advanced feature set</td>
+      <td style="padding:9px 12px;color:#6b7280;">2 h</td>
+    </tr>
+  </tbody>
+</table>
+<p style="font-size:12px;color:#6b7280;margin-top:12px;">MCP-proficient after step 4. Production-ready after step 6. ~15 hours total.</p>
+
+<!-- FOOTER -->
+<div style="margin-top:48px;padding-top:16px;border-top:1px solid #f0f0f0;font-size:11.5px;color:#9ca3af;">
+  arefin.md@thekenverse.com &nbsp;·&nbsp; dotnet-mcp-starter &nbsp;·&nbsp; June 14, 2026
+</div>
+
+</body>
+</html>
