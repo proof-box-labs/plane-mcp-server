@@ -2,7 +2,7 @@ using System.ComponentModel;
 using System.Text.Json;
 using ModelContextProtocol.Server;
 
-namespace dotnet_mcp_starter;
+namespace Plane.Core;
 
 [McpServerToolType]
 public class PlaneTools

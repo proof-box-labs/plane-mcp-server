@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json;
 
-namespace dotnet_mcp_starter;
+namespace Plane.Core;
 
 public class PlaneApiService(IHttpClientFactory httpClientFactory, string baseUrl, string workspace, string projectId, string apiKey)
 {

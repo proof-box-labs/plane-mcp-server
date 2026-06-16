@@ -1,4 +1,4 @@
-﻿using dotnet_mcp_starter;
+﻿using Plane.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -33,6 +33,6 @@ builder.Services.AddSingleton(sp =>
 builder.Services
     .AddMcpServer()
     .WithStdioServerTransport()
-    .WithToolsFromAssembly();
+    .WithToolsFromAssembly(typeof(PlaneTools).Assembly);
 
 await builder.Build().RunAsync();
