@@ -21,12 +21,26 @@ public class PlaneApiService(IHttpClientFactory httpClientFactory, string baseUr
     #region Work Items
     public async Task<string> GetWorkItemsAsync()
     {
-        var url = $"{_baseUrl}/api/v1/workspaces/{workspace}/projects/{projectId}/work-items/";
+        var allItems = new List<JsonElement>();
+        var url = $"{_baseUrl}/api/v1/workspaces/{workspace}/projects/{projectId}/work-items/?per_page=100";
 
-        var response = await CreateClient().GetAsync(url);
-        response.EnsureSuccessStatusCode();
+        while (url is not null)
+        {
+            var response = await CreateClient().GetAsync(url);
+            response.EnsureSuccessStatusCode();
 
-        return await response.Content.ReadAsStringAsync();
+            var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var root = doc.RootElement;
+
+            foreach (var item in root.GetProperty("results").EnumerateArray())
+                allItems.Add(item.Clone());
+
+            url = root.TryGetProperty("next", out var next) && next.ValueKind == JsonValueKind.String
+                ? next.GetString()
+                : null;
+        }
+
+        return JsonSerializer.Serialize(new { results = allItems });
     }
 
     public async Task<string> GetWorkItemByIdAsync(string id)
@@ -61,14 +75,16 @@ public class PlaneApiService(IHttpClientFactory httpClientFactory, string baseUr
         return await response.Content.ReadAsStringAsync();
     }
 
-    public async Task<string> UpdateWorkItemAsync(string id, string? stateId, string? name)
+    public async Task<string> UpdateWorkItemAsync(string id, string? stateId, string? name, string? description = null)
     {
         var body = new Dictionary<string, object>();
 
-        if (stateId is not null) 
+        if (stateId is not null)
             body["state"] = stateId;
-        if (name is not null) 
-            body["name"]  = name;
+        if (name is not null)
+            body["name"] = name;
+        if (description is not null)
+            body["description_html"] = $"<p>{description}</p>";
 
         var httpClient = CreateClient();
 
