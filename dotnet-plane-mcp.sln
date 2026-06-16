@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Plane.Core", "Plane.Core\Pl
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "dotnet-mcp-starter", "dotnet-mcp-starter\dotnet-mcp-starter.csproj", "{F5E3C3A8-4858-4DEB-831F-21F3C4D0952A}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "dotnet-mcp-starter-http", "dotnet-mcp-starter-http\dotnet-mcp-starter-http.csproj", "{46A62E4E-D67F-4FC1-B83F-E54D0F94B329}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -41,6 +43,18 @@ Global
 		{F5E3C3A8-4858-4DEB-831F-21F3C4D0952A}.Release|x64.Build.0 = Release|Any CPU
 		{F5E3C3A8-4858-4DEB-831F-21F3C4D0952A}.Release|x86.ActiveCfg = Release|Any CPU
 		{F5E3C3A8-4858-4DEB-831F-21F3C4D0952A}.Release|x86.Build.0 = Release|Any CPU
+		{46A62E4E-D67F-4FC1-B83F-E54D0F94B329}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{46A62E4E-D67F-4FC1-B83F-E54D0F94B329}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{46A62E4E-D67F-4FC1-B83F-E54D0F94B329}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{46A62E4E-D67F-4FC1-B83F-E54D0F94B329}.Debug|x64.Build.0 = Debug|Any CPU
+		{46A62E4E-D67F-4FC1-B83F-E54D0F94B329}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{46A62E4E-D67F-4FC1-B83F-E54D0F94B329}.Debug|x86.Build.0 = Debug|Any CPU
+		{46A62E4E-D67F-4FC1-B83F-E54D0F94B329}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{46A62E4E-D67F-4FC1-B83F-E54D0F94B329}.Release|Any CPU.Build.0 = Release|Any CPU
+		{46A62E4E-D67F-4FC1-B83F-E54D0F94B329}.Release|x64.ActiveCfg = Release|Any CPU
+		{46A62E4E-D67F-4FC1-B83F-E54D0F94B329}.Release|x64.Build.0 = Release|Any CPU
+		{46A62E4E-D67F-4FC1-B83F-E54D0F94B329}.Release|x86.ActiveCfg = Release|Any CPU
+		{46A62E4E-D67F-4FC1-B83F-E54D0F94B329}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
