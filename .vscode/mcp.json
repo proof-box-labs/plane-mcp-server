@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "plane-mcp-server": {
+      "type": "stdio",
+      "command": "dotnet",
+      "args": ["run", "--project", "dotnet-mcp-starter/dotnet-mcp-starter.csproj"]
+    }
+  }
+}

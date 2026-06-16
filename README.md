@@ -14,7 +14,7 @@ Once registered, you can tell Claude things like:
 - [Project Structure](#project-structure)
 - [Configuration](#configuration)
 - [Build & Run](#build--run)
-- [Available MCP Tools](#available-mcp-tools)
+- [MCP Capabilities](#mcp-capabilities)
 - [Testing with MCP Inspector](#testing-with-mcp-inspector)
 - [Register in VS Code](#register-in-vs-code)
 - [Register in Claude Desktop](#register-in-claude-desktop)
@@ -36,13 +36,18 @@ Once registered, you can tell Claude things like:
 
 ```
 dotnet-mcp-starter/
-├── Program.cs            # Host bootstrap, DI wiring, MCP server init
-├── PlaneApiService.cs    # HTTP client wrapper for Plane REST API
-├── PlaneTools.cs         # MCP tool definitions (auto-discovered)
-├── appsettings.json      # Non-secret config (BaseUrl, Workspace, ProjectId)
-├── dotnet-mcp-starter.csproj
+├── dotnet-mcp-starter/
+│   ├── Program.cs              # Host bootstrap, DI wiring, MCP server init
+│   ├── appsettings.json        # Non-secret config (BaseUrl, Workspace, ProjectId)
+│   └── dotnet-mcp-starter.csproj
+├── Plane.Core/
+│   ├── PlaneApiService.cs      # HTTP client wrapper for Plane REST API
+│   ├── PlaneTools.cs           # MCP tools  — write operations (create, update, delete)
+│   ├── PlaneResources.cs       # MCP resources — read-only data exposed by URI
+│   ├── PlanePrompts.cs         # MCP prompts  — reusable instruction templates
+│   └── Plane.Core.csproj
 └── .vscode/
-    └── mcp.json          # VS Code MCP client registration
+    └── mcp.json                # VS Code MCP client registration
 ```
 
 ---
@@ -69,7 +74,8 @@ Edit this file with your Plane workspace details:
 The Plane API key is stored in .NET user secrets so it never lands in source control:
 
 ```bash
-dotnet user-secrets set "PlaneApiKey" "your-plane-api-key"
+dotnet user-secrets init --project dotnet-mcp-starter/dotnet-mcp-starter.csproj
+dotnet user-secrets set "PlaneApiKey" "your-plane-api-key" --project dotnet-mcp-starter/dotnet-mcp-starter.csproj
 ```
 
 Generate your API key in Plane at **Profile → API Tokens**.
@@ -77,7 +83,7 @@ Generate your API key in Plane at **Profile → API Tokens**.
 To verify the secret is stored:
 
 ```bash
-dotnet user-secrets list
+dotnet user-secrets list --project dotnet-mcp-starter/dotnet-mcp-starter.csproj
 ```
 
 > **Environment variable alternative**: set `PlaneApiKey` as an environment variable instead of using user secrets. Environment variables take precedence.
@@ -91,27 +97,60 @@ dotnet user-secrets list
 dotnet build
 
 # Run the MCP server (stdio mode — for direct client use)
-dotnet run --project dotnet-mcp-starter.csproj
+dotnet run --project dotnet-mcp-starter/dotnet-mcp-starter.csproj
 ```
 
 When running in stdio mode the process stays alive, waiting for MCP JSON-RPC messages on stdin. stdout is reserved exclusively for protocol messages; all application logs go to stderr.
 
 ---
 
-## Available MCP Tools
+## MCP Capabilities
+
+### Tools
+Write operations — Claude calls these autonomously when the user asks it to act.
 
 | Tool | Description |
 |---|---|
-| `GetAllWorkItemStatuses` | Returns all workflow states (e.g., Backlog, Todo, In Progress, Done) for the configured project. Use this first to get valid `stateId` values. |
-| `CreateWorkItem` | Creates a new work item with a `name`, `description`, and `stateId`. |
+| `CreateWorkItem` | Creates a new work item with a `name`, `description`, and `stateId` |
+| `UpdateWorkItem` | Updates a work item's `name` and/or `state` by ID |
+| `DeleteWorkItem` | Deletes a work item by ID |
 
-### `CreateWorkItem` parameters
+#### `CreateWorkItem` parameters
 
 | Parameter | Type | Description |
 |---|---|---|
 | `name` | string | Short title for the work item |
 | `description` | string | Detailed description; include acceptance criteria where applicable |
-| `stateId` | string | UUID of the target state — obtained from `GetAllWorkItemStatuses` |
+| `stateId` | string | UUID of the target state — read from `plane://states` resource |
+
+#### `UpdateWorkItem` parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `id` | string | Work item ID to update |
+| `stateId` | string *(optional)* | New state UUID |
+| `name` | string *(optional)* | New title |
+
+---
+
+### Resources
+Read-only data exposed by URI — clients fetch these to give Claude context.
+
+| URI | Description |
+|---|---|
+| `plane://states` | All workflow states for the project (Backlog, Todo, In Progress, Done, …) |
+| `plane://work-items` | All work items in the project |
+| `plane://work-items/{id}` | A single work item by ID |
+
+---
+
+### Prompts
+Reusable instruction templates users can invoke by name from the MCP client.
+
+| Prompt | Parameters | Description |
+|---|---|---|
+| `CreateBugReport` | `title`, `steps` | Looks up the Bug/Backlog state automatically, then creates the work item |
+| `SprintStandup` | *(none)* | Reads all work items and returns a bullet-point summary of in-progress items |
 
 ---
 
@@ -122,7 +161,7 @@ When running in stdio mode the process stays alive, waiting for MCP JSON-RPC mes
 ### Install and launch
 
 ```bash
-npx @modelcontextprotocol/inspector dotnet run --project "F:\Projects\proof-box\AI-DataScience\dotnet-mcp-starter\dotnet-mcp-starter.csproj"
+npx @modelcontextprotocol/inspector dotnet run --project "dotnet-mcp-starter/dotnet-mcp-starter.csproj"
 ```
 
 This starts the Inspector UI (usually at `http://localhost:5173`) and spawns the MCP server as a child process connected via stdio.
@@ -130,9 +169,9 @@ This starts the Inspector UI (usually at `http://localhost:5173`) and spawns the
 ### Using the Inspector
 
 1. Open `http://localhost:5173` in your browser.
-2. The **Tools** tab lists all discovered tools — you should see `GetAllWorkItemStatuses` and `CreateWorkItem`.
-3. Click **`GetAllWorkItemStatuses`** → **Run Tool**. The response JSON will contain state objects with `id` and `name` fields.
-4. Copy a state `id` from the response.
+2. The **Resources** tab lists `plane://states`, `plane://work-items`, and `plane://work-items/{id}`.
+3. Fetch `plane://states` to get valid state IDs, then copy one.
+4. The **Tools** tab lists `CreateWorkItem`, `UpdateWorkItem`, and `DeleteWorkItem`.
 5. Click **`CreateWorkItem`**, fill in `name`, `description`, and paste the `stateId`, then **Run Tool**.
 6. Verify the new item appears in your Plane project board.
 
@@ -155,27 +194,21 @@ A `.vscode/mcp.json` is already included in this repo:
 
 ```json
 {
-    "servers": {
-        "plane-mcp-server": {
-            "type": "stdio",
-            "command": "dotnet",
-            "args": [
-                "run",
-                "--project",
-                "F:\\Projects\\proof-box\\AI-DataScience\\dotnet-mcp-starter\\dotnet-mcp-starter.csproj"
-            ]
-        }
-    },
-    "inputs": []
+  "servers": {
+    "plane-mcp-server": {
+      "type": "stdio",
+      "command": "dotnet",
+      "args": ["run", "--project", "dotnet-mcp-starter/dotnet-mcp-starter.csproj"]
+    }
+  }
 }
 ```
 
 **Steps:**
 
-1. Update the `args` path to match your local clone location.
-2. Open the workspace in VS Code.
-3. Open the Command Palette (`Ctrl+Shift+P`) and run **"MCP: List Servers"** — `plane-mcp-server` should appear with a green status indicator.
-4. In a Copilot Chat or Claude chat window, the Plane tools are now available.
+1. Open the workspace in VS Code.
+2. Open the Command Palette (`Ctrl+Shift+P`) and run **"MCP: List Servers"** — `plane-mcp-server` should appear with a green status indicator.
+3. In a Copilot Chat or Claude chat window, the Plane tools and resources are now available.
 
 > **Tip**: If tools don't appear after a code change, run **"MCP: Restart Server"** from the Command Palette to pick up the new build.
 
@@ -217,15 +250,15 @@ Replace `C:\\path\\to\\dotnet-mcp-starter` with the actual path on your machine 
 
 1. Save the config file.
 2. Fully quit and relaunch Claude Desktop.
-3. Open a new conversation. Click the **tools icon** (hammer) in the message bar — you should see `GetAllWorkItemStatuses` and `CreateWorkItem` listed under `plane-mcp-server`.
-4. Claude will automatically invoke these tools when your prompt calls for Plane interactions.
+3. Open a new conversation. Click the **tools icon** (hammer) in the message bar — you should see the Plane tools listed under `plane-mcp-server`.
+4. Claude will automatically invoke tools and read resources when your prompt calls for Plane interactions.
 
 ### Faster startup with `dotnet publish`
 
 `dotnet run` recompiles on every launch, which adds a few seconds. For a snappier experience publish a self-contained binary and point the config at the exe:
 
 ```bash
-dotnet publish -c Release -o ./publish
+dotnet publish dotnet-mcp-starter/dotnet-mcp-starter.csproj -c Release -o ./publish
 ```
 
 Then use the published executable in your config:
@@ -248,17 +281,20 @@ Then use the published executable in your config:
 Claude / VS Code / Inspector
         │  JSON-RPC over stdio
         ▼
-  Program.cs  ──── builds MCP server, discovers [McpServerTool] methods
+  Program.cs  ──── builds MCP server, discovers tools/resources/prompts
         │
-  PlaneTools.cs  ── static methods decorated with [McpServerTool]
-        │               DI injects PlaneApiService automatically
-        ▼
+        ├── PlaneTools.cs     [McpServerTool]     — write operations
+        ├── PlaneResources.cs [McpServerResource] — read by URI
+        └── PlanePrompts.cs   [McpServerPrompt]   — instruction templates
+                │
+                │  DI injects PlaneApiService automatically
+                ▼
   PlaneApiService.cs  ── HTTP calls to https://api.plane.so
-        │                   authenticated via X-API-Key header
-        ▼
+                            authenticated via X-API-Key header
+                ▼
   Plane REST API
 ```
 
-`WithToolsFromAssembly()` scans the assembly at startup for any class annotated with `[McpServerToolType]` and registers each `[McpServerTool]` method. Method parameters that are registered in the DI container (like `PlaneApiService`) are injected automatically; the remaining parameters are filled by the MCP client call arguments.
+`WithToolsFromAssembly()` scans the assembly at startup and registers all classes annotated with `[McpServerToolType]`, `[McpServerResourceType]`, or `[McpServerPromptType]`. Method parameters registered in the DI container (like `PlaneApiService`) are injected automatically; the remaining parameters are filled by the MCP client call arguments.
 
 Logs never reach stdout — `AddConsole` is configured with `LogToStandardErrorThreshold = LogLevel.Trace` so the stdio JSON-RPC channel stays clean.

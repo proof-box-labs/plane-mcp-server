@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 
@@ -9,13 +10,30 @@ public class PlaneApiService(IHttpClientFactory httpClientFactory, string baseUr
 
     public async Task<string> GetProjectStatesAsync()
     {
-        var httpClient = httpClientFactory.CreateClient();
-
-        httpClient.DefaultRequestHeaders.Add("X-API-Key", apiKey);
-
         var url = $"{_baseUrl}/api/v1/workspaces/{workspace}/projects/{projectId}/states/";
 
-        var response = await httpClient.GetAsync(url);
+        var response = await CreateClient().GetAsync(url);
+        response.EnsureSuccessStatusCode();
+
+        return await response.Content.ReadAsStringAsync();
+    }
+
+    #region Work Items
+    public async Task<string> GetWorkItemsAsync()
+    {
+        var url = $"{_baseUrl}/api/v1/workspaces/{workspace}/projects/{projectId}/work-items/";
+
+        var response = await CreateClient().GetAsync(url);
+        response.EnsureSuccessStatusCode();
+
+        return await response.Content.ReadAsStringAsync();
+    }
+
+    public async Task<string> GetWorkItemByIdAsync(string id)
+    {
+        var url = $"{_baseUrl}/api/v1/workspaces/{workspace}/projects/{projectId}/work-items/{id}/";
+
+        var response = await CreateClient().GetAsync(url);
         response.EnsureSuccessStatusCode();
 
         return await response.Content.ReadAsStringAsync();
@@ -23,9 +41,7 @@ public class PlaneApiService(IHttpClientFactory httpClientFactory, string baseUr
 
     public async Task<string> CreateWorkItemAsync(string name, string description, string stateId)
     {
-        var httpClient = httpClientFactory.CreateClient();
-
-        httpClient.DefaultRequestHeaders.Add("X-API-Key", apiKey);
+        var httpClient = CreateClient();
 
         var url = $"{_baseUrl}/api/v1/workspaces/{workspace}/projects/{projectId}/work-items/";
 
@@ -43,5 +59,39 @@ public class PlaneApiService(IHttpClientFactory httpClientFactory, string baseUr
         response.EnsureSuccessStatusCode();
 
         return await response.Content.ReadAsStringAsync();
+    }
+
+    public async Task<string> UpdateWorkItemAsync(string id, string? stateId, string? name)
+    {
+        var body = new Dictionary<string, object>();
+
+        if (stateId is not null) 
+            body["state"] = stateId;
+        if (name is not null) 
+            body["name"]  = name;
+
+        var httpClient = CreateClient();
+
+        var url = $"{_baseUrl}/api/v1/workspaces/{workspace}/projects/{projectId}/work-items/{id}/";
+
+        var res = await httpClient.PatchAsJsonAsync(url, body);
+        res.EnsureSuccessStatusCode();
+
+        return await res.Content.ReadAsStringAsync();
+    }
+    #endregion Work Items
+    public async Task DeleteWorkItemAsync(string id)
+    {
+        var url = $"{_baseUrl}/api/v1/workspaces/{workspace}/projects/{projectId}/work-items/{id}/";
+
+        var response = await CreateClient().DeleteAsync(url);
+        response.EnsureSuccessStatusCode();
+    }
+
+    private HttpClient CreateClient()
+    {
+        var httpClient = httpClientFactory.CreateClient();
+        httpClient.DefaultRequestHeaders.Add("X-API-Key", apiKey);
+        return httpClient;
     }
 }
