@@ -95,7 +95,7 @@ public class PlaneApiService(IHttpClientFactory httpClientFactory, string baseUr
 
         return await res.Content.ReadAsStringAsync();
     }
-    #endregion Work Items
+
     public async Task DeleteWorkItemAsync(string id)
     {
         var url = $"{_baseUrl}/api/v1/workspaces/{workspace}/projects/{projectId}/work-items/{id}/";
@@ -103,6 +103,7 @@ public class PlaneApiService(IHttpClientFactory httpClientFactory, string baseUr
         var response = await CreateClient().DeleteAsync(url);
         response.EnsureSuccessStatusCode();
     }
+    #endregion Work Items
 
     private HttpClient CreateClient()
     {
