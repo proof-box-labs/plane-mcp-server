@@ -33,6 +33,8 @@ builder.Services.AddSingleton(sp =>
 builder.Services
     .AddMcpServer()
     .WithStdioServerTransport()
-    .WithToolsFromAssembly(typeof(PlaneTools).Assembly);
+    .WithToolsFromAssembly(typeof(PlaneTools).Assembly)
+    .WithPromptsFromAssembly(typeof(PlanePrompts).Assembly)
+    .WithResourcesFromAssembly(typeof(PlaneResources).Assembly);
 
 await builder.Build().RunAsync();

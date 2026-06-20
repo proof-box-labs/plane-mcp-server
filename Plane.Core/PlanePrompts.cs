@@ -4,6 +4,7 @@ using ModelContextProtocol.Server;
 
 namespace Plane.Core;
 
+[McpServerPromptType, Description("Plane prompts for common tasks.")]
 public static class PlanePrompts
 {
     [McpServerPrompt, Description("File a bug with automatic state lookup.")]
