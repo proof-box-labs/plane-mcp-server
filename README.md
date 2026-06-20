@@ -36,18 +36,22 @@ Once registered, you can tell Claude things like:
 
 ```
 dotnet-mcp-starter/
-├── dotnet-mcp-starter/
-│   ├── Program.cs              # Host bootstrap, DI wiring, MCP server init
-│   ├── appsettings.json        # Non-secret config (BaseUrl, Workspace, ProjectId)
+├── dotnet-mcp-starter/             # stdio transport host
+│   ├── Program.cs                  # Host bootstrap, DI wiring, MCP server init
+│   ├── appsettings.json            # Non-secret config (BaseUrl, Workspace, ProjectId)
 │   └── dotnet-mcp-starter.csproj
-├── Plane.Core/
-│   ├── PlaneApiService.cs      # HTTP client wrapper for Plane REST API
-│   ├── PlaneTools.cs           # MCP tools  — write operations (create, update, delete)
-│   ├── PlaneResources.cs       # MCP resources — read-only data exposed by URI
-│   ├── PlanePrompts.cs         # MCP prompts  — reusable instruction templates
+├── dotnet-mcp-starter-http/        # HTTP transport host (ASP.NET Core)
+│   ├── Program.cs                  # WebApplication bootstrap, serves /mcp
+│   ├── appsettings.json
+│   └── dotnet-mcp-starter-http.csproj
+├── Plane.Core/                     # Shared library — all MCP surface area
+│   ├── PlaneApiService.cs          # HTTP client wrapper for Plane REST API
+│   ├── PlaneTools.cs               # MCP tools  — write operations (create, update, delete)
+│   ├── PlaneResources.cs           # MCP resources — read-only data exposed by URI
+│   ├── PlanePrompts.cs             # MCP prompts  — reusable instruction templates
 │   └── Plane.Core.csproj
 └── .vscode/
-    └── mcp.json                # VS Code MCP client registration
+    └── mcp.json                    # VS Code MCP client registration
 ```
 
 ---
@@ -98,9 +102,14 @@ dotnet build
 
 # Run the MCP server (stdio mode — for direct client use)
 dotnet run --project dotnet-mcp-starter/dotnet-mcp-starter.csproj
+
+# Run the HTTP MCP server (listens on http://localhost:5124)
+dotnet run --project dotnet-mcp-starter-http/dotnet-mcp-starter-http.csproj
 ```
 
 When running in stdio mode the process stays alive, waiting for MCP JSON-RPC messages on stdin. stdout is reserved exclusively for protocol messages; all application logs go to stderr.
+
+The HTTP server exposes the same tools, resources, and prompts at `/mcp`. It optionally enforces an `X-MCP-Key` header if `McpAccessKey` is set in config.
 
 ---
 
@@ -275,19 +284,42 @@ Then use the published executable in your config:
 
 ---
 
+## Logging
+
+All components use `Microsoft.Extensions.Logging` (the same API as any .NET app). Logs are always written to **stderr** — never stdout — so the stdio JSON-RPC channel stays clean.
+
+| Component | Logger type | What's logged |
+|---|---|---|
+| `PlaneApiService` | `ILogger<PlaneApiService>` (constructor) | `Debug`: request URLs, response sizes. `Information`: write operations, pagination totals. |
+| `PlaneTools` | `ILogger<PlaneTools>` (method param) | `Information`: tool called / succeeded. `Error`: caught exceptions. |
+| `PlaneResources` | `ILogger` (method param) | `Debug`: resource requested, item count returned. |
+| `PlanePrompts` | `ILogger` (method param) | `Information`: prompt invoked, result. `Warning`: expected state not found. |
+
+> `PlaneResources` and `PlanePrompts` use the non-generic `ILogger` because C# does not allow `static` classes as `ILogger<T>` type arguments.
+
+**Where to see logs:**
+
+- **MCP Inspector** — stderr panel in the Inspector UI
+- **VS Code** — Output panel → select `plane-mcp-server`
+- **Terminal** — `dotnet run` prints stderr inline; redirect with `dotnet run 2>server.log`
+
+---
+
 ## How It Works
 
 ```
 Claude / VS Code / Inspector
-        │  JSON-RPC over stdio
-        ▼
-  Program.cs  ──── builds MCP server, discovers tools/resources/prompts
         │
+        ├── JSON-RPC over stdio  →  dotnet-mcp-starter/Program.cs
+        └── HTTP POST /mcp       →  dotnet-mcp-starter-http/Program.cs
+                │
+                │  WithToolsFromAssembly() discovers Plane.Core at startup
+                ▼
         ├── PlaneTools.cs     [McpServerTool]     — write operations
         ├── PlaneResources.cs [McpServerResource] — read by URI
         └── PlanePrompts.cs   [McpServerPrompt]   — instruction templates
                 │
-                │  DI injects PlaneApiService automatically
+                │  DI injects PlaneApiService + ILogger automatically
                 ▼
   PlaneApiService.cs  ── HTTP calls to https://api.plane.so
                             authenticated via X-API-Key header
@@ -295,6 +327,6 @@ Claude / VS Code / Inspector
   Plane REST API
 ```
 
-`WithToolsFromAssembly()` scans the assembly at startup and registers all classes annotated with `[McpServerToolType]`, `[McpServerResourceType]`, or `[McpServerPromptType]`. Method parameters registered in the DI container (like `PlaneApiService`) are injected automatically; the remaining parameters are filled by the MCP client call arguments.
+`WithToolsFromAssembly()` scans the assembly at startup and registers all classes annotated with `[McpServerToolType]`, `[McpServerResourceType]`, or `[McpServerPromptType]`. Method parameters registered in the DI container (like `PlaneApiService` and `ILogger`) are injected automatically; the remaining parameters are filled by the MCP client call arguments.
 
-Logs never reach stdout — `AddConsole` is configured with `LogToStandardErrorThreshold = LogLevel.Trace` so the stdio JSON-RPC channel stays clean.
+In the stdio host, `AddConsole` is configured with `LogToStandardErrorThreshold = LogLevel.Trace` so all logs go to stderr and the JSON-RPC channel on stdout stays clean.

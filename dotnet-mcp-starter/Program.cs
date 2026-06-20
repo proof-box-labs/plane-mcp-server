@@ -28,7 +28,10 @@ var planeProjectId = builder.Configuration["ProjectId"]
 
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton(sp =>
-    new PlaneApiService(sp.GetRequiredService<IHttpClientFactory>(), planeBaseUrl, planeWorkspace, planeProjectId, planeApiKey));
+    new PlaneApiService(
+        sp.GetRequiredService<IHttpClientFactory>(),
+        planeBaseUrl, planeWorkspace, planeProjectId, planeApiKey,
+        sp.GetRequiredService<ILogger<PlaneApiService>>()));
 
 builder.Services
     .AddMcpServer()
