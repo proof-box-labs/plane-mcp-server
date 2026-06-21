@@ -15,9 +15,11 @@ Once registered, you can tell Claude things like:
 - [Configuration](#configuration)
 - [Build & Run](#build--run)
 - [MCP Capabilities](#mcp-capabilities)
+- [MCP Server Builder API](#mcp-server-builder-api)
 - [Testing with MCP Inspector](#testing-with-mcp-inspector)
 - [Register in VS Code](#register-in-vs-code)
 - [Register in Claude Desktop](#register-in-claude-desktop)
+- [Logging](#logging)
 - [How It Works](#how-it-works)
 
 ---
@@ -160,6 +162,741 @@ Reusable instruction templates users can invoke by name from the MCP client.
 |---|---|---|
 | `CreateBugReport` | `title`, `steps` | Looks up the Bug/Backlog state automatically, then creates the work item |
 | `SprintStandup` | *(none)* | Reads all work items and returns a bullet-point summary of in-progress items |
+
+---
+
+## MCP Server Builder API
+
+`AddMcpServer()` returns an `IMcpServerBuilder`. Below are all the major fluent methods available beyond the three used in this project.
+
+---
+
+### Targeted registration
+
+Register individual classes instead of scanning the whole assembly. Useful when multiple assemblies are involved or you want explicit control over what gets exposed.
+
+```csharp
+// Program.cs (stdio host)
+var builder = Host.CreateApplicationBuilder(args);
+
+builder.Services
+    .AddSingleton<PlaneApiService>()
+    .AddMcpServer()
+    .WithTools<PlaneTools>()          // only this one tools class
+    .WithResources<PlaneResources>()  // only this one resources class
+    .WithPrompts<PlanePrompts>();     // only this one prompts class
+
+await builder.Build().RunAsync();
+```
+
+Contrast with the assembly-scan approach used in this project's `Program.cs`:
+
+```csharp
+// discovers every [McpServerToolType], [McpServerResourceType],
+// [McpServerPromptType] in Plane.Core at startup
+var coreAssembly = typeof(PlaneApiService).Assembly;
+
+builder.Services
+    .AddMcpServer()
+    .WithToolsFromAssembly(coreAssembly)
+    .WithResourcesFromAssembly(coreAssembly)
+    .WithPromptsFromAssembly(coreAssembly);
+```
+
+---
+
+### Low-level protocol handlers
+
+Bypass the attribute system entirely and handle MCP protocol requests manually. Use this when tools are dynamic — for example, generated at runtime from a database schema or a config file.
+
+#### `ctx` and `ct` — what they are
+
+Every handler receives the same two parameters:
+
+| Parameter | Type | What it holds |
+|---|---|---|
+| `ctx` | `RequestContext<TParams>` | The full MCP request — `ctx.Params` carries the typed payload, `ctx.Server` is the live `IMcpServer` (use it to push notifications), `ctx.Services` is the DI service provider for resolving scoped dependencies mid-handler. |
+| `ct` | `CancellationToken` | Fires when the client disconnects or the host is shutting down. Pass it to every async call so work is cancelled cleanly rather than running to completion after the client is gone. |
+
+`ctx.Params` is typed per handler — `ListToolsRequestParams` for `WithListToolsHandler`, `CallToolRequestParams` for `WithCallToolHandler`, etc. The most useful properties per handler:
+
+| Handler | Key `ctx.Params` properties |
+|---|---|
+| `WithListToolsHandler` | `Cursor` — opaque pagination cursor for large tool lists |
+| `WithCallToolHandler` | `Name` — tool name; `Arguments` — `IDictionary<string, JsonElement>` of caller-supplied values |
+| `WithReadResourceHandler` | `Uri` — the resource URI the client wants to read |
+| `WithGetPromptHandler` | `Name` — prompt name; `Arguments` — `IDictionary<string, string>` |
+
+#### `InputSchema` — the JSON Schema object
+
+`Tool.InputSchema` is a `JsonElement` that describes the tool's parameters using [JSON Schema draft-07](https://json-schema.org/draft-07/json-schema-release-notes). The MCP client (Claude, Inspector, etc.) uses it to validate arguments before calling the tool and to render a form in the UI.
+
+Minimal schema for a tool with two required string parameters and one optional enum:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Short title for the work item"
+    },
+    "description": {
+      "type": "string",
+      "description": "Detailed description; include acceptance criteria"
+    },
+    "priority": {
+      "type": "string",
+      "enum": ["low", "medium", "high"],
+      "description": "Priority level (defaults to medium)",
+      "default": "medium"
+    }
+  },
+  "required": ["name", "description"]
+}
+```
+
+In C# you build this as a `JsonElement` from a raw JSON string:
+
+```csharp
+private static readonly JsonElement CreateWorkItemSchema =
+    JsonDocument.Parse("""
+    {
+      "type": "object",
+      "properties": {
+        "name":        { "type": "string", "description": "Short title" },
+        "description": { "type": "string", "description": "Detailed description" },
+        "stateId":     { "type": "string", "description": "UUID from plane://states" },
+        "priority": {
+          "type": "string",
+          "enum": ["low", "medium", "high"],
+          "default": "medium"
+        }
+      },
+      "required": ["name", "description", "stateId"]
+    }
+    """).RootElement.Clone();  // Clone so the JsonDocument can be disposed
+```
+
+#### Full end-to-end example
+
+This shows how a value travels from `InputSchema` → Claude → `args` in one place.
+
+```csharp
+// ── 1. Define tools with their schemas ──────────────────────────────────────
+// The schema tells Claude what arguments to collect from the user's message.
+// Claude reads "find pending orders, limit 5" and fills the arguments itself.
+
+var tools = new List<Tool>
+{
+    new Tool
+    {
+        Name        = "get_users",
+        Description = "Returns all users. No arguments needed.",
+        InputSchema = JsonDocument.Parse("""
+            { "type": "object", "properties": {} }
+            """).RootElement.Clone()
+    },
+    new Tool
+    {
+        Name        = "get_orders",
+        Description = "Returns orders filtered by status and optionally capped at a limit.",
+        InputSchema = JsonDocument.Parse("""
+            {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": ["pending", "shipped", "delivered"],
+                  "description": "Filter orders by this status"
+                },
+                "limit": {
+                  "type": "integer",
+                  "description": "Max number of orders to return",
+                  "default": 20
+                }
+              },
+              "required": ["status"]
+            }
+            """).RootElement.Clone()
+    }
+};
+
+// ── 2. Register handlers ─────────────────────────────────────────────────────
+builder.Services
+    .AddMcpServer()
+    .WithListToolsHandler(async (ctx, ct) =>
+    {
+        // ctx.Params.Cursor can be used for paginated tool lists
+        return new ListToolsResult { Tools = tools };
+    })
+    .WithCallToolHandler(async (ctx, ct) =>
+    {
+        var toolName = ctx.Params?.Name
+            ?? throw new McpException("Tool name is required");
+
+        // Claude (or Inspector) read the InputSchema and built this dictionary.
+        // For "get_orders" it looks like: { "status": "pending", "limit": 5 }
+        var args = ctx.Params?.Arguments ?? new Dictionary<string, JsonElement>();
+
+        var text = toolName switch
+        {
+            // get_users: no args, nothing to extract
+            "get_users" => JsonSerializer.Serialize(
+                await orderService.GetUsersAsync(ct)),
+
+            // get_orders: pull "status" (required) and "limit" (optional)
+            "get_orders" => JsonSerializer.Serialize(
+                await orderService.GetOrdersAsync(
+                    // required — safe to index directly because schema marks it required
+                    status: args["status"].GetString()!,
+
+                    // optional — TryGetValue so a missing key doesn't throw
+                    limit: args.TryGetValue("limit", out var lim)
+                        ? lim.GetInt32()
+                        : 20,
+                    ct)),
+
+            _ => throw new McpException($"Unknown tool: {toolName}")
+        };
+
+        return new CallToolResult
+        {
+            Content = [new TextContentBlock { Text = text }]
+        };
+    });
+
+// ── 3. The service method receiving the extracted values ─────────────────────
+public class OrderService
+{
+    public Task<List<Order>> GetOrdersAsync(string status, int limit, CancellationToken ct)
+    {
+        // "status" and "limit" came straight out of args["status"] / args["limit"]
+        return db.Orders
+            .Where(o => o.Status == status)
+            .Take(limit)
+            .ToListAsync(ct);
+    }
+}
+```
+
+**How the argument values get there** — you never set `args` manually:
+
+```
+User says:   "show me the first 5 pending orders"
+                 │
+                 ▼
+Claude reads InputSchema for "get_orders":
+  "status" is required, enum: pending/shipped/delivered  →  picks "pending"
+  "limit"  is optional, integer                          →  picks 5
+                 │
+                 ▼
+MCP call:    { "name": "get_orders", "arguments": { "status": "pending", "limit": 5 } }
+                 │
+                 ▼
+Handler:     args["status"].GetString()  →  "pending"
+             args["limit"].GetInt32()    →  5
+                 │
+                 ▼
+Service:     WHERE Status = 'pending' TAKE 5
+```
+
+The same pattern covers prompts and resources — each pair handles list + read:
+
+```csharp
+.WithListPromptsHandler(async (ctx, ct) => { /* return ListPromptsResult */ })
+.WithGetPromptHandler(async (ctx, ct)   => { /* return GetPromptResult   */ })
+
+.WithListResourcesHandler(async (ctx, ct)  => { /* return ListResourcesResult  */ })
+.WithReadResourceHandler(async (ctx, ct)   => { /* return ReadResourceResult   */ })
+.WithListResourceTemplatesHandler(async (ctx, ct) => { /* return ListResourceTemplatesResult */ })
+```
+
+---
+
+### Prompts (list + get)
+
+A prompt is a named instruction template the user invokes by name. `WithListPromptsHandler` advertises what prompts exist and what arguments they take. `WithGetPromptHandler` receives the argument values and returns the rendered message(s) for the client to send to the model.
+
+```csharp
+builder.Services
+    .AddMcpServer()
+
+    // ── 1. Advertise available prompts and their parameters ──────────────────
+    .WithListPromptsHandler(async (ctx, ct) =>
+    {
+        return new ListPromptsResult
+        {
+            Prompts =
+            [
+                new Prompt
+                {
+                    Name        = "CreateBugReport",
+                    Description = "Generates a structured bug report and creates it in Plane",
+                    Arguments   =
+                    [
+                        new PromptArgument
+                        {
+                            Name        = "title",
+                            Description = "Short title for the bug",
+                            Required    = true
+                        },
+                        new PromptArgument
+                        {
+                            Name        = "steps",
+                            Description = "Steps to reproduce the bug",
+                            Required    = true
+                        }
+                    ]
+                },
+                new Prompt
+                {
+                    Name        = "SprintStandup",
+                    Description = "Summarises all in-progress work items as a standup update",
+                    Arguments   = []    // no parameters
+                }
+            ]
+        };
+    })
+
+    // ── 2. Render the prompt when the user invokes it ────────────────────────
+    .WithGetPromptHandler(async (ctx, ct) =>
+    {
+        var name = ctx.Params?.Name
+            ?? throw new McpException("Prompt name is required");
+
+        // ctx.Params.Arguments is IDictionary<string, string> (plain strings, not JsonElement)
+        var args = ctx.Params?.Arguments ?? new Dictionary<string, string>();
+
+        return name switch
+        {
+            "CreateBugReport" => BuildBugReportPrompt(args),
+            "SprintStandup"   => await BuildStandupPromptAsync(planeApi, ct),
+            _                 => throw new McpException($"Unknown prompt: {name}")
+        };
+    });
+
+// ── Prompt builders ──────────────────────────────────────────────────────────
+
+static GetPromptResult BuildBugReportPrompt(IDictionary<string, string> args)
+{
+    var title = args["title"];   // required — safe to index directly
+    var steps = args["steps"];
+
+    return new GetPromptResult
+    {
+        Description = "Creates a structured bug report in Plane",
+        Messages    =
+        [
+            new PromptMessage
+            {
+                Role    = Role.User,
+                Content = new TextContentBlock
+                {
+                    Text = $"""
+                        Create a bug report in Plane with the following details:
+                        Title: {title}
+                        Steps to reproduce:
+                        {steps}
+
+                        Look up the Bug state ID from plane://states, then call
+                        CreateWorkItem with the title, a formatted description,
+                        and that state ID.
+                        """
+                }
+            }
+        ]
+    };
+}
+
+static async Task<GetPromptResult> BuildStandupPromptAsync(PlaneApiService api, CancellationToken ct)
+{
+    // Fetch live data to embed in the prompt — the model receives current context
+    var workItemsJson = await api.GetWorkItemsAsync(ct);
+
+    return new GetPromptResult
+    {
+        Description = "Sprint standup summary",
+        Messages    =
+        [
+            new PromptMessage
+            {
+                Role    = Role.User,
+                Content = new TextContentBlock
+                {
+                    Text = $"""
+                        Here are the current work items from Plane:
+                        {workItemsJson}
+
+                        Summarise only the items whose state is "In Progress" or
+                        "In Review" as a bullet-point standup update. Group by
+                        assignee if that field is present.
+                        """
+                }
+            }
+        ]
+    };
+}
+```
+
+**How the flow works:**
+
+```
+User picks:   "CreateBugReport" prompt in the client UI
+                  │
+                  ▼
+Client calls: prompts/list
+Server returns: prompt "CreateBugReport" with arguments ["title", "steps"]
+                  │
+                  ▼
+Client UI shows a form — user fills in title and steps
+                  │
+                  ▼
+Client calls: prompts/get  { name: "CreateBugReport", arguments: { "title": "...", "steps": "..." } }
+                  │
+                  ▼
+WithGetPromptHandler receives args["title"] and args["steps"]
+Returns rendered PromptMessage(s)
+                  │
+                  ▼
+Client sends those messages to the model — model calls CreateWorkItem tool
+```
+
+> **`Arguments` type difference**: in `WithGetPromptHandler`, `ctx.Params.Arguments` is `IDictionary<string, string>` (plain strings). In `WithCallToolHandler` it is `IDictionary<string, JsonElement>` (structured JSON). Prompts only ever receive simple string values; tools can receive any JSON type.
+
+---
+
+### Resource templates
+
+Resources come in two flavours:
+
+| Type | Example URI | Handler |
+|---|---|---|
+| Static | `plane://states` | `WithListResourcesHandler` — fixed URI, known upfront |
+| Template | `plane://work-items/{id}` | `WithListResourceTemplatesHandler` — URI pattern, client fills in the variables |
+
+`WithListResourceTemplatesHandler` advertises URI patterns using [RFC 6570 URI Template](https://www.rfc-editor.org/rfc/rfc6570) syntax. The client constructs a real URI by substituting the `{variable}` slots, then calls `resources/read` with it. Your `WithReadResourceHandler` receives the fully-resolved URI and handles it.
+
+```csharp
+builder.Services
+    .AddMcpServer()
+
+    // ── Advertise the templates ──────────────────────────────────────────────
+    .WithListResourceTemplatesHandler(async (ctx, ct) =>
+    {
+        return new ListResourceTemplatesResult
+        {
+            ResourceTemplates =
+            [
+                new ResourceTemplate
+                {
+                    UriTemplate = "plane://work-items/{id}",
+                    Name        = "Work Item by ID",
+                    Description = "Fetch a single Plane work item by its UUID",
+                    MimeType    = "application/json"
+                },
+                new ResourceTemplate
+                {
+                    UriTemplate = "plane://projects/{projectId}/work-items/{id}",
+                    Name        = "Work Item in Project",
+                    Description = "Fetch a work item scoped to a specific project"
+                }
+            ]
+        };
+    })
+
+    // ── Handle the read once the client fills in the variables ───────────────
+    .WithReadResourceHandler(async (ctx, ct) =>
+    {
+        var uri = ctx.Params?.Uri ?? throw new McpException("URI required");
+        // uri is the fully resolved string e.g. "plane://work-items/abc-123"
+
+        if (uri.StartsWith("plane://work-items/"))
+        {
+            // Range slice: takes everything after the prefix
+            // "plane://work-items/".Length = 19
+            // uri[19..]  →  "abc-123"
+            var id = uri["plane://work-items/".Length..];
+
+            var json = await planeApi.GetWorkItemAsync(id, ct);
+            return new ReadResourceResult
+            {
+                Contents = [new TextResourceContents { Uri = uri, Text = json, MimeType = "application/json" }]
+            };
+        }
+
+        throw new McpException($"Unknown resource URI: {uri}");
+    });
+```
+
+**How the flow works:**
+
+```
+Client asks:  "what's in work item abc-123?"
+                  │
+                  ▼
+Client calls: resources/templates/list
+Server returns: "plane://work-items/{id}"
+                  │
+                  ▼
+Client fills template: plane://work-items/abc-123
+Client calls: resources/read  { uri: "plane://work-items/abc-123" }
+                  │
+                  ▼
+WithReadResourceHandler receives uri = "plane://work-items/abc-123"
+Extracts id = "abc-123"  via  uri["plane://work-items/".Length..]
+Calls Plane API, returns JSON
+```
+
+> **Note**: when using the attribute approach (`[McpServerResource(UriTemplate = "...")]`), templates are registered automatically — `WithListResourceTemplatesHandler` is only needed when you are using the low-level handler approach instead of attributes.
+
+---
+
+### Resource subscriptions
+
+Lets clients subscribe to a resource URI and receive a server-push notification when that data changes. The client sends `resources/subscribe`, the server registers the URI, and when the underlying data changes the server sends `notifications/resources/updated` — the client re-fetches the resource automatically.
+
+```csharp
+// A simple in-memory subscription registry
+var subscriptions = new ConcurrentHashSet<string>();
+
+builder.Services
+    .AddMcpServer()
+    .WithSubscribeToResourcesHandler(async (ctx, ct) =>
+    {
+        var uri = ctx.Params?.Uri
+            ?? throw new McpException("URI is required");
+
+        subscriptions.Add(uri);
+        logger.LogInformation("Client subscribed to {Uri}", uri);
+        return new EmptyResult();
+    })
+    .WithUnsubscribeFromResourcesHandler(async (ctx, ct) =>
+    {
+        var uri = ctx.Params?.Uri ?? string.Empty;
+        subscriptions.TryRemove(uri);
+        return new EmptyResult();
+    });
+```
+
+Push the notification from a background service whenever the data actually changes (e.g., after a successful `CreateWorkItem` call):
+
+```csharp
+// Inject IMcpServer into your background service or tool handler
+public class WorkItemChangeNotifier(IMcpServer mcpServer)
+{
+    public async Task NotifyWorkItemsChangedAsync(CancellationToken ct)
+    {
+        // Send to all connected clients that subscribed to this URI
+        await mcpServer.SendNotificationAsync(
+            "notifications/resources/updated",
+            new { uri = "plane://work-items" },
+            ct);
+    }
+}
+```
+
+Wire the notifier into `PlaneTools` so every successful create/update/delete triggers a push:
+
+```csharp
+[McpServerTool, Description("Creates a new Plane work item")]
+public static async Task<string> CreateWorkItem(
+    PlaneApiService api,
+    WorkItemChangeNotifier notifier,
+    ILogger<PlaneTools> logger,
+    string name, string description, string stateId,
+    CancellationToken ct)
+{
+    var result = await api.CreateWorkItemAsync(name, description, stateId, ct);
+    await notifier.NotifyWorkItemsChangedAsync(ct);  // push update to subscribers
+    return result;
+}
+```
+
+---
+
+### Completion handler
+
+Provides autocomplete suggestions for prompt or resource argument values. The MCP client calls this as the user types — before the prompt or tool is actually invoked.
+
+```csharp
+builder.Services
+    .AddMcpServer()
+    .WithCompleteHandler(async (ctx, ct) =>
+    {
+        // ctx.Params.Ref.Type is "ref/prompt" or "ref/resource"
+        // ctx.Params.Ref.Name is the prompt or resource name
+        // ctx.Params.Argument.Name is the parameter being completed
+        // ctx.Params.Argument.Value is what the user has typed so far
+
+        var refName  = ctx.Params?.Ref.Name ?? string.Empty;
+        var argName  = ctx.Params?.Argument.Name ?? string.Empty;
+        var partial  = ctx.Params?.Argument.Value ?? string.Empty;
+
+        // Return state-name suggestions for the CreateBugReport "stateId" parameter
+        if (refName == "CreateBugReport" && argName == "stateId")
+        {
+            var states = await planeApi.GetStatesAsync(ct);
+
+            var matches = states
+                .Where(s => s.Name.StartsWith(partial, StringComparison.OrdinalIgnoreCase))
+                .Select(s => s.Id)   // return the UUID so the model can pass it directly
+                .ToList();
+
+            return new CompleteResult
+            {
+                Completion = new Completion { Values = matches, HasMore = false }
+            };
+        }
+
+        // Fallback — no suggestions for other parameters
+        return new CompleteResult
+        {
+            Completion = new Completion { Values = [] }
+        };
+    });
+```
+
+---
+
+### Filters
+
+Middleware that intercepts every MCP message or request. Useful for cross-cutting concerns like auth, tracing, or rate limiting. Filters are registered as DI services so constructor injection works normally.
+
+**Message filter** — runs on every inbound message (requests + one-way notifications):
+
+```csharp
+builder.Services
+    .AddMcpServer()
+    .WithMessageFilters(f => f.Add<TracingMessageFilter>());
+
+public class TracingMessageFilter(ILogger<TracingMessageFilter> logger) : IMcpMessageFilter
+{
+    public async Task OnMessageAsync(IMcpMessageFilterContext ctx, Func<Task> next)
+    {
+        var sw = Stopwatch.StartNew();
+        logger.LogDebug("→ MCP {Method}", ctx.Message.Method);
+
+        await next();   // call the next filter or the actual handler
+
+        logger.LogDebug("← MCP {Method} in {Ms}ms", ctx.Message.Method, sw.ElapsedMilliseconds);
+    }
+}
+```
+
+**Request filter** — runs only on requests that expect a response (not fire-and-forget notifications). Use this for auth checks so you can reject with an error before the handler runs:
+
+```csharp
+builder.Services
+    .AddMcpServer()
+    .WithRequestFilters(f => f.Add<ApiKeyRequestFilter>());
+
+public class ApiKeyRequestFilter(IConfiguration config) : IMcpRequestFilter
+{
+    private readonly string? _expectedKey = config["McpAccessKey"];
+
+    public async Task OnRequestAsync(IMcpRequestFilterContext ctx, Func<Task> next)
+    {
+        // Only guard write operations; allow reads through
+        if (ctx.Request.Method is "tools/call" or "prompts/get")
+        {
+            var providedKey = ctx.Request.Params
+                ?.RootElement.GetProperty("_meta")
+                .GetProperty("x-mcp-key")
+                .GetString();
+
+            if (providedKey != _expectedKey)
+            {
+                ctx.Abort(new McpException("Unauthorized: invalid MCP key"));
+                return;                 // do NOT call next() after Abort
+            }
+        }
+
+        await next();
+    }
+}
+```
+
+---
+
+### MCP protocol-level logging
+
+Lets the connected client dynamically raise or lower the server's log verbosity at runtime via the MCP protocol itself. This is separate from the `LogLevel` set at host startup — it lets a developer bump verbosity for a single debug session without restarting.
+
+```csharp
+// Keep a mutable minimum level that the handler can flip at runtime
+var logLevelSwitch = new LoggingLevelSwitch(LogEventLevel.Information); // Serilog example
+
+builder.Services
+    .AddSingleton(logLevelSwitch)
+    .AddMcpServer()
+    .WithSetLoggingLevelHandler(async (ctx, ct) =>
+    {
+        // MCP level string → .NET LogLevel
+        var mcpLevel = ctx.Params?.Level ?? "info";
+
+        logLevelSwitch.MinimumLevel = mcpLevel switch
+        {
+            "debug"   => LogEventLevel.Debug,
+            "info"    => LogEventLevel.Information,
+            "warning" => LogEventLevel.Warning,
+            "error"   => LogEventLevel.Error,
+            _         => LogEventLevel.Information
+        };
+
+        logger.LogInformation("Log level changed to {Level} by MCP client", mcpLevel);
+        return new EmptyResult();
+    });
+```
+
+If you're using the default `Microsoft.Extensions.Logging` without Serilog, swap the switch for a custom `ILoggerProvider` that wraps a `LogLevel` field you update from the handler.
+
+---
+
+### Stream transport
+
+Use when you already have a pair of raw `Stream` objects — a TCP socket, named pipe, WebSocket, in-process `Pipe`, etc. — and want to skip the stdio wiring.
+
+```csharp
+.WithStreamServerTransport(inputStream, outputStream)
+```
+
+**TCP socket example** — accept one client connection and serve it over the raw socket stream:
+
+```csharp
+var listener = new TcpListener(IPAddress.Loopback, 9000);
+listener.Start();
+
+Console.Error.WriteLine("Waiting for MCP client on tcp://127.0.0.1:9000 ...");
+using var client = await listener.AcceptTcpClientAsync();
+var stream = client.GetStream();   // NetworkStream is both readable and writable
+
+var builder = Host.CreateApplicationBuilder(args);
+builder.Services
+    .AddSingleton<PlaneApiService>()
+    .AddMcpServer()
+    .WithStreamServerTransport(stream, stream)  // same stream for in and out
+    .WithToolsFromAssembly(typeof(PlaneTools).Assembly);
+
+await builder.Build().RunAsync();
+```
+
+**Named pipe example** — useful for inter-process communication on the same machine:
+
+```csharp
+await using var pipe = new NamedPipeServerStream(
+    "plane-mcp",
+    PipeDirection.InOut,
+    maxNumberOfServerInstances: 1,
+    transmissionMode: PipeTransmissionMode.Byte,
+    options: PipeOptions.Asynchronous);
+
+await pipe.WaitForConnectionAsync();
+
+builder.Services
+    .AddMcpServer()
+    .WithStreamServerTransport(pipe, pipe);
+```
 
 ---
 
