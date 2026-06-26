@@ -1,13 +1,20 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
-# Visual Studio Version 17
-VisualStudioVersion = 17.0.31903.59
+# Visual Studio Version 18
+VisualStudioVersion = 18.7.11911.148 stable
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Plane.Core", "Plane.Core\Plane.Core.csproj", "{F21CA1C9-D8BB-44C0-AF03-4B1B5A766CC2}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "dotnet-mcp-starter", "dotnet-mcp-starter\dotnet-mcp-starter.csproj", "{F5E3C3A8-4858-4DEB-831F-21F3C4D0952A}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "dotnet-mcp-starter-http", "dotnet-mcp-starter-http\dotnet-mcp-starter-http.csproj", "{46A62E4E-D67F-4FC1-B83F-E54D0F94B329}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "SolutionItems", "SolutionItems", "{375636AE-DAEF-45B3-8BF8-796B5E8FD1DE}"
+	ProjectSection(SolutionItems) = preProject
+		.gitattributes = .gitattributes
+		.gitignore = .gitignore
+		README.md = README.md
+	EndProjectSection
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
