@@ -15,13 +15,13 @@ Once registered, you can tell Claude things like:
 - [Configuration](#configuration)
 - [Build & Run](#build--run)
 - [MCP Capabilities](#mcp-capabilities)
-- [MCP Server Builder API](#mcp-server-builder-api)
 - [Testing with MCP Inspector](#testing-with-mcp-inspector)
 - [Register in VS Code](#register-in-vs-code)
 - [Register in Claude Desktop](#register-in-claude-desktop)
 - [Use from Semantic Kernel](#use-from-semantic-kernel)
 - [Logging](#logging)
 - [How It Works](#how-it-works)
+- [MCP Server Builder API](#mcp-server-builder-api)
 
 ---
 
@@ -166,6 +166,211 @@ Reusable instruction templates users can invoke by name from the MCP client.
 |---|---|---|
 | `CreateBug` | `title`, `steps` | Looks up the "Bug" state automatically, then returns an instruction to create the work item |
 | `SprintStandup` | *(none)* | Reads all work items and returns a bullet-point summary of in-progress/in-review items |
+
+---
+
+## Testing with MCP Inspector
+
+[MCP Inspector](https://github.com/modelcontextprotocol/inspector) is a browser-based tool for interactively calling MCP server tools without a full client like Claude.
+
+### Install and launch
+
+```bash
+npx @modelcontextprotocol/inspector dotnet run --project "dotnet-mcp-starter/dotnet-mcp-starter.csproj"
+```
+
+This starts the Inspector UI (usually at `http://localhost:5173`) and spawns the MCP server as a child process connected via stdio.
+
+### Using the Inspector
+
+1. Open `http://localhost:5173` in your browser.
+2. The **Resources** tab lists `plane://states`, `plane://work-items`, and `plane://work-items/{id}`.
+3. Fetch `plane://states` to get valid state IDs, then copy one.
+4. The **Tools** tab lists `CreateWorkItem`, `BulkCreateWorkItems`, `AutoDescribeWorkItem`, `UpdateWorkItem`, and `DeleteWorkItem`.
+5. Click **`CreateWorkItem`**, fill in `name`, `description`, and paste the `stateId`, then **Run Tool**.
+6. Verify the new item appears in your Plane project board.
+
+### Troubleshooting Inspector
+
+| Problem | Likely cause | Fix |
+|---|---|---|
+| "spawn error" on launch | Project path has spaces | Wrap the path in quotes as shown above |
+| Tools list is empty | Build error or missing config | Run `dotnet build` first; check `dotnet user-secrets list` |
+| 401 from Plane API | Invalid or missing API key | Re-run `dotnet user-secrets set "PlaneApiKey" "..."` |
+| Inspector port conflict | Port 5173 in use | Pass `--port 5174` after `npx @modelcontextprotocol/inspector` |
+
+---
+
+## Register in VS Code
+
+VS Code with the [GitHub Copilot extension](https://marketplace.visualstudio.com/items?itemName=GitHub.copilot) (v1.99+) or the [Claude for VS Code extension](https://marketplace.visualstudio.com/items?itemName=Anthropic.claude-code) supports MCP servers via a workspace-level config file.
+
+A `.vscode/mcp.json` is already included in this repo:
+
+```json
+{
+  "servers": {
+    "plane-mcp-server": {
+      "type": "stdio",
+      "command": "dotnet",
+      "args": ["run", "--project", "dotnet-mcp-starter/dotnet-mcp-starter.csproj"]
+    }
+  }
+}
+```
+
+**Steps:**
+
+1. Open the workspace in VS Code.
+2. Open the Command Palette (`Ctrl+Shift+P`) and run **"MCP: List Servers"** — `plane-mcp-server` should appear with a green status indicator.
+3. In a Copilot Chat or Claude chat window, the Plane tools and resources are now available.
+
+> **Tip**: If tools don't appear after a code change, run **"MCP: Restart Server"** from the Command Palette to pick up the new build.
+
+---
+
+## Register in Claude Desktop
+
+[Claude Desktop](https://claude.ai/download) reads MCP server definitions from a JSON config file.
+
+### Locate the config file
+
+| OS | Path |
+|---|---|
+| Windows | `%APPDATA%\Claude\claude_desktop_config.json` |
+| macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` |
+
+### Add the server entry
+
+Open the file (create it if it doesn't exist) and add the following inside the `"mcpServers"` object:
+
+```json
+{
+    "mcpServers": {
+        "plane-mcp-server": {
+            "command": "dotnet",
+            "args": [
+                "run",
+                "--project",
+                "C:\\path\\to\\dotnet-mcp-starter\\dotnet-mcp-starter.csproj"
+            ]
+        }
+    }
+}
+```
+
+Replace `C:\\path\\to\\dotnet-mcp-starter` with the actual path on your machine (use double backslashes on Windows).
+
+**Steps:**
+
+1. Save the config file.
+2. Fully quit and relaunch Claude Desktop.
+3. Open a new conversation. Click the **tools icon** (hammer) in the message bar — you should see the Plane tools listed under `plane-mcp-server`.
+4. Claude will automatically invoke tools and read resources when your prompt calls for Plane interactions.
+
+### Faster startup with `dotnet publish`
+
+`dotnet run` recompiles on every launch, which adds a few seconds. For a snappier experience publish a self-contained binary and point the config at the exe:
+
+```bash
+dotnet publish dotnet-mcp-starter/dotnet-mcp-starter.csproj -c Release -o ./publish
+```
+
+Then use the published executable in your config:
+
+```json
+{
+    "mcpServers": {
+        "plane-mcp-server": {
+            "command": "C:\\path\\to\\dotnet-mcp-starter\\publish\\dotnet-mcp-starter.exe"
+        }
+    }
+}
+```
+
+---
+
+## Use from Semantic Kernel
+
+[Semantic Kernel](https://learn.microsoft.com/semantic-kernel/) can consume this server as an MCP client and expose every tool as a native `KernelFunction`. Because MCP tools become `KernelFunction`s, the kernel's automatic function-calling loop can invoke `CreateWorkItem`, `UpdateWorkItem`, and the rest on its own — no manual tool dispatch.
+
+Add the `Microsoft.SemanticKernel` and `ModelContextProtocol` NuGet packages, then connect to the HTTP host's SSE endpoint, import the tools, and prompt the kernel:
+
+```csharp
+// nuget: Microsoft.SemanticKernel + ModelContextProtocol
+var mcpClient = await McpClientFactory.CreateAsync(
+    new SseClientTransport(new() {
+        Endpoint = new Uri("https://plane-mcp-http.azurecontainerapps.io/mcp/sse"),
+        AdditionalHeaders = new { X_MCP_Key = "your-access-key" }
+    }));
+
+// Convert every MCP tool into a Semantic Kernel KernelFunction — one line
+var tools = await mcpClient.ListToolsAsync();
+var plugin = KernelPluginFactory.CreateFromFunctions("Plane",
+    tools.Select(t => t.AsKernelFunction()));
+
+var kernel = Kernel.CreateBuilder()
+    .AddAzureOpenAIChatCompletion("gpt-4o", endpoint, apiKey)
+    .Build();
+kernel.Plugins.Add(plugin);
+
+// Now the kernel agent can call your Plane tools autonomously
+var response = await kernel.InvokePromptAsync(
+    "Create a bug called 'Checkout crash on iOS 17' in the backlog.");
+```
+
+- **`Endpoint`** points at the [HTTP transport host](#build--run)'s `/mcp/sse` route — use the deployed URL above, or `http://localhost:5124/mcp/sse` when running locally.
+- **`X_MCP_Key`** supplies the `X-MCP-Key` header the HTTP host enforces when `McpAccessKey` is set in config (see [Configuration](#configuration)). Drop it if no access key is configured.
+- **`AsKernelFunction()`** wraps each MCP tool's name, description, and `InputSchema` so the kernel's planner can call it like any other function.
+
+---
+
+## Logging
+
+All components use `Microsoft.Extensions.Logging` (the same API as any .NET app). Logs are always written to **stderr** — never stdout — so the stdio JSON-RPC channel stays clean.
+
+| Component | Logger type | What's logged |
+|---|---|---|
+| `PlaneApiService` | `ILogger<PlaneApiService>` (constructor) | `Debug`: request URLs, response sizes. `Information`: write operations, pagination totals. |
+| `PlaneTools` | `ILogger<PlaneTools>` (method param) | `Information`: tool called / succeeded. `Error`: caught exceptions. |
+| `PlaneResources` | `ILogger<PlaneResources>` (method param) | `Debug`: resource requested, item count returned. |
+| `PlanePrompts` | `ILogger<PlanePrompts>` (method param) | `Information`: prompt invoked, result. `Warning`: expected state not found. |
+
+> `PlaneResources` and `PlanePrompts` are declared as **non-static** classes (their methods stay `static`) specifically so they can take `ILogger<T>` as a method parameter. The bare non-generic `ILogger` is **not** registered in the DI container, so injecting it directly throws *"No service for type 'ILogger' has been registered"* when the tool/resource is invoked — and a `static` class cannot be used as the `ILogger<T>` type argument (CS0718). Dropping `static` from the class resolves both.
+
+**Where to see logs:**
+
+- **MCP Inspector** — stderr panel in the Inspector UI
+- **VS Code** — Output panel → select `plane-mcp-server`
+- **Terminal** — `dotnet run` prints stderr inline; redirect with `dotnet run 2>server.log`
+
+---
+
+## How It Works
+
+```
+Claude / VS Code / Inspector
+        │
+        ├── JSON-RPC over stdio  →  dotnet-mcp-starter/Program.cs
+        └── HTTP POST /mcp       →  dotnet-mcp-starter-http/Program.cs
+                │
+                │  WithToolsFromAssembly() discovers Plane.Core at startup
+                ▼
+        ├── PlaneTools.cs     [McpServerTool]     — write operations
+        ├── PlaneResources.cs [McpServerResource] — read by URI
+        └── PlanePrompts.cs   [McpServerPrompt]   — instruction templates
+                │
+                │  DI injects PlaneApiService + ILogger automatically
+                ▼
+  PlaneApiService.cs  ── HTTP calls to https://api.plane.so
+                            authenticated via X-API-Key header
+                ▼
+  Plane REST API
+```
+
+`WithToolsFromAssembly()` scans the assembly at startup and registers all classes annotated with `[McpServerToolType]`, `[McpServerResourceType]`, or `[McpServerPromptType]`. Method parameters registered in the DI container (like `PlaneApiService` and `ILogger`) are injected automatically; the remaining parameters are filled by the MCP client call arguments.
+
+In the stdio host, `AddConsole` is configured with `LogToStandardErrorThreshold = LogLevel.Trace` so all logs go to stderr and the JSON-RPC channel on stdout stays clean.
 
 ---
 
@@ -901,208 +1106,3 @@ builder.Services
     .AddMcpServer()
     .WithStreamServerTransport(pipe, pipe);
 ```
-
----
-
-## Testing with MCP Inspector
-
-[MCP Inspector](https://github.com/modelcontextprotocol/inspector) is a browser-based tool for interactively calling MCP server tools without a full client like Claude.
-
-### Install and launch
-
-```bash
-npx @modelcontextprotocol/inspector dotnet run --project "dotnet-mcp-starter/dotnet-mcp-starter.csproj"
-```
-
-This starts the Inspector UI (usually at `http://localhost:5173`) and spawns the MCP server as a child process connected via stdio.
-
-### Using the Inspector
-
-1. Open `http://localhost:5173` in your browser.
-2. The **Resources** tab lists `plane://states`, `plane://work-items`, and `plane://work-items/{id}`.
-3. Fetch `plane://states` to get valid state IDs, then copy one.
-4. The **Tools** tab lists `CreateWorkItem`, `BulkCreateWorkItems`, `AutoDescribeWorkItem`, `UpdateWorkItem`, and `DeleteWorkItem`.
-5. Click **`CreateWorkItem`**, fill in `name`, `description`, and paste the `stateId`, then **Run Tool**.
-6. Verify the new item appears in your Plane project board.
-
-### Troubleshooting Inspector
-
-| Problem | Likely cause | Fix |
-|---|---|---|
-| "spawn error" on launch | Project path has spaces | Wrap the path in quotes as shown above |
-| Tools list is empty | Build error or missing config | Run `dotnet build` first; check `dotnet user-secrets list` |
-| 401 from Plane API | Invalid or missing API key | Re-run `dotnet user-secrets set "PlaneApiKey" "..."` |
-| Inspector port conflict | Port 5173 in use | Pass `--port 5174` after `npx @modelcontextprotocol/inspector` |
-
----
-
-## Register in VS Code
-
-VS Code with the [GitHub Copilot extension](https://marketplace.visualstudio.com/items?itemName=GitHub.copilot) (v1.99+) or the [Claude for VS Code extension](https://marketplace.visualstudio.com/items?itemName=Anthropic.claude-code) supports MCP servers via a workspace-level config file.
-
-A `.vscode/mcp.json` is already included in this repo:
-
-```json
-{
-  "servers": {
-    "plane-mcp-server": {
-      "type": "stdio",
-      "command": "dotnet",
-      "args": ["run", "--project", "dotnet-mcp-starter/dotnet-mcp-starter.csproj"]
-    }
-  }
-}
-```
-
-**Steps:**
-
-1. Open the workspace in VS Code.
-2. Open the Command Palette (`Ctrl+Shift+P`) and run **"MCP: List Servers"** — `plane-mcp-server` should appear with a green status indicator.
-3. In a Copilot Chat or Claude chat window, the Plane tools and resources are now available.
-
-> **Tip**: If tools don't appear after a code change, run **"MCP: Restart Server"** from the Command Palette to pick up the new build.
-
----
-
-## Register in Claude Desktop
-
-[Claude Desktop](https://claude.ai/download) reads MCP server definitions from a JSON config file.
-
-### Locate the config file
-
-| OS | Path |
-|---|---|
-| Windows | `%APPDATA%\Claude\claude_desktop_config.json` |
-| macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` |
-
-### Add the server entry
-
-Open the file (create it if it doesn't exist) and add the following inside the `"mcpServers"` object:
-
-```json
-{
-    "mcpServers": {
-        "plane-mcp-server": {
-            "command": "dotnet",
-            "args": [
-                "run",
-                "--project",
-                "C:\\path\\to\\dotnet-mcp-starter\\dotnet-mcp-starter.csproj"
-            ]
-        }
-    }
-}
-```
-
-Replace `C:\\path\\to\\dotnet-mcp-starter` with the actual path on your machine (use double backslashes on Windows).
-
-**Steps:**
-
-1. Save the config file.
-2. Fully quit and relaunch Claude Desktop.
-3. Open a new conversation. Click the **tools icon** (hammer) in the message bar — you should see the Plane tools listed under `plane-mcp-server`.
-4. Claude will automatically invoke tools and read resources when your prompt calls for Plane interactions.
-
-### Faster startup with `dotnet publish`
-
-`dotnet run` recompiles on every launch, which adds a few seconds. For a snappier experience publish a self-contained binary and point the config at the exe:
-
-```bash
-dotnet publish dotnet-mcp-starter/dotnet-mcp-starter.csproj -c Release -o ./publish
-```
-
-Then use the published executable in your config:
-
-```json
-{
-    "mcpServers": {
-        "plane-mcp-server": {
-            "command": "C:\\path\\to\\dotnet-mcp-starter\\publish\\dotnet-mcp-starter.exe"
-        }
-    }
-}
-```
-
----
-
-## Use from Semantic Kernel
-
-[Semantic Kernel](https://learn.microsoft.com/semantic-kernel/) can consume this server as an MCP client and expose every tool as a native `KernelFunction`. Because MCP tools become `KernelFunction`s, the kernel's automatic function-calling loop can invoke `CreateWorkItem`, `UpdateWorkItem`, and the rest on its own — no manual tool dispatch.
-
-Add the `Microsoft.SemanticKernel` and `ModelContextProtocol` NuGet packages, then connect to the HTTP host's SSE endpoint, import the tools, and prompt the kernel:
-
-```csharp
-// nuget: Microsoft.SemanticKernel + ModelContextProtocol
-var mcpClient = await McpClientFactory.CreateAsync(
-    new SseClientTransport(new() {
-        Endpoint = new Uri("https://plane-mcp-http.azurecontainerapps.io/mcp/sse"),
-        AdditionalHeaders = new { X_MCP_Key = "your-access-key" }
-    }));
-
-// Convert every MCP tool into a Semantic Kernel KernelFunction — one line
-var tools = await mcpClient.ListToolsAsync();
-var plugin = KernelPluginFactory.CreateFromFunctions("Plane",
-    tools.Select(t => t.AsKernelFunction()));
-
-var kernel = Kernel.CreateBuilder()
-    .AddAzureOpenAIChatCompletion("gpt-4o", endpoint, apiKey)
-    .Build();
-kernel.Plugins.Add(plugin);
-
-// Now the kernel agent can call your Plane tools autonomously
-var response = await kernel.InvokePromptAsync(
-    "Create a bug called 'Checkout crash on iOS 17' in the backlog.");
-```
-
-- **`Endpoint`** points at the [HTTP transport host](#build--run)'s `/mcp/sse` route — use the deployed URL above, or `http://localhost:5124/mcp/sse` when running locally.
-- **`X_MCP_Key`** supplies the `X-MCP-Key` header the HTTP host enforces when `McpAccessKey` is set in config (see [Configuration](#configuration)). Drop it if no access key is configured.
-- **`AsKernelFunction()`** wraps each MCP tool's name, description, and `InputSchema` so the kernel's planner can call it like any other function.
-
----
-
-## Logging
-
-All components use `Microsoft.Extensions.Logging` (the same API as any .NET app). Logs are always written to **stderr** — never stdout — so the stdio JSON-RPC channel stays clean.
-
-| Component | Logger type | What's logged |
-|---|---|---|
-| `PlaneApiService` | `ILogger<PlaneApiService>` (constructor) | `Debug`: request URLs, response sizes. `Information`: write operations, pagination totals. |
-| `PlaneTools` | `ILogger<PlaneTools>` (method param) | `Information`: tool called / succeeded. `Error`: caught exceptions. |
-| `PlaneResources` | `ILogger<PlaneResources>` (method param) | `Debug`: resource requested, item count returned. |
-| `PlanePrompts` | `ILogger<PlanePrompts>` (method param) | `Information`: prompt invoked, result. `Warning`: expected state not found. |
-
-> `PlaneResources` and `PlanePrompts` are declared as **non-static** classes (their methods stay `static`) specifically so they can take `ILogger<T>` as a method parameter. The bare non-generic `ILogger` is **not** registered in the DI container, so injecting it directly throws *"No service for type 'ILogger' has been registered"* when the tool/resource is invoked — and a `static` class cannot be used as the `ILogger<T>` type argument (CS0718). Dropping `static` from the class resolves both.
-
-**Where to see logs:**
-
-- **MCP Inspector** — stderr panel in the Inspector UI
-- **VS Code** — Output panel → select `plane-mcp-server`
-- **Terminal** — `dotnet run` prints stderr inline; redirect with `dotnet run 2>server.log`
-
----
-
-## How It Works
-
-```
-Claude / VS Code / Inspector
-        │
-        ├── JSON-RPC over stdio  →  dotnet-mcp-starter/Program.cs
-        └── HTTP POST /mcp       →  dotnet-mcp-starter-http/Program.cs
-                │
-                │  WithToolsFromAssembly() discovers Plane.Core at startup
-                ▼
-        ├── PlaneTools.cs     [McpServerTool]     — write operations
-        ├── PlaneResources.cs [McpServerResource] — read by URI
-        └── PlanePrompts.cs   [McpServerPrompt]   — instruction templates
-                │
-                │  DI injects PlaneApiService + ILogger automatically
-                ▼
-  PlaneApiService.cs  ── HTTP calls to https://api.plane.so
-                            authenticated via X-API-Key header
-                ▼
-  Plane REST API
-```
-
-`WithToolsFromAssembly()` scans the assembly at startup and registers all classes annotated with `[McpServerToolType]`, `[McpServerResourceType]`, or `[McpServerPromptType]`. Method parameters registered in the DI container (like `PlaneApiService` and `ILogger`) are injected automatically; the remaining parameters are filled by the MCP client call arguments.
-
-In the stdio host, `AddConsole` is configured with `LogToStandardErrorThreshold = LogLevel.Trace` so all logs go to stderr and the JSON-RPC channel on stdout stays clean.
