@@ -1106,3 +1106,14 @@ builder.Services
     .AddMcpServer()
     .WithStreamServerTransport(pipe, pipe);
 ```
+
+---
+
+## Note: Tools vs. Resources across clients
+
+State IDs are exposed as the `plane://states` **resource**, not a tool. How an agent reaches that resource depends on the **client**, not the model's intelligence:
+
+- **Claude Code** wraps resource-reading in a tool (`ReadMcpResourceTool`), so its agent loop can fetch `plane://states` autonomously and resolve a `stateId` on its own.
+- **VS Code Copilot (agent mode)** does *not* auto-invoke MCP resources — it only auto-invokes **tools**. Resources must be attached manually as context: in the Chat input click **Add Context (📎) → MCP Resources… → `plane-mcp-server` → "All States"**, then prompt. Without this, Copilot can't resolve the `stateId` and may fall back to running the server from the terminal (avoid — it puts the API key on the command line and won't work anyway, since the server is a stdio JSON-RPC loop, not a CLI).
+
+For client-agnostic access, expose state lookup as a **tool** (e.g. `list_states`) so any client can call it without depending on resource support.

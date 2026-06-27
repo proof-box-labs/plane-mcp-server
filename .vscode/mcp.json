@@ -3,7 +3,7 @@
     "plane-mcp-server": {
       "type": "stdio",
       "command": "dotnet",
-      "args": ["run", "--project", "dotnet-mcp-starter/dotnet-mcp-starter.csproj"]
+      "args": ["exec", "dotnet-mcp-starter/bin/Release/net10.0/dotnet-mcp-starter.dll"]
     }
   }
 }
