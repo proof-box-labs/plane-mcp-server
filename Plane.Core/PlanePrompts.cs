@@ -1,21 +1,21 @@
-using System.ComponentModel;
-using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Server;
+using System.ComponentModel;
+using System.Text.Json;
 
 namespace Plane.Core;
 
 [McpServerPromptType, Description("Plane prompts for common tasks.")]
-public static class PlanePrompts
+public class PlanePrompts
 {
     [McpServerPrompt, Description("File a bug with automatic state lookup.")]
-    public static async Task<string> CreateBugReport(
+    public static async Task<string> CreateBug(
         PlaneApiService svc,
-        ILogger logger,
+        ILogger<PlanePrompts> logger,
         [Description("Short bug title")] string title,
         [Description("Steps to reproduce")] string steps)
     {
-        logger.LogInformation("Prompt: CreateBugReport called for Title={Title}", title);
+        logger.LogInformation("Prompt: CreateBug called for Title={Title}", title);
 
         var json = await svc.GetProjectStatesAsync();
         var results = JsonDocument.Parse(json).RootElement.GetProperty("results");
@@ -41,14 +41,14 @@ public static class PlanePrompts
                  + $"Call CreateWorkItem manually with the appropriate stateId for title='{title}'.";
         }
 
-        logger.LogInformation("Prompt: CreateBugReport resolved Bug stateId={StateId}", stateId);
-        return $"Call CreateWorkItem with name='{title}', "
+        logger.LogInformation("Prompt: CreateBug resolved Bug stateId={StateId}", stateId);
+        return $"Call CreateWorkItem mcp tool with name='{title}', "
              + $"description='{steps}', "
              + $"stateId='{stateId}'.";
     }
 
     [McpServerPrompt, Description("Generate a standup summary of in-progress and under-review work items.")]
-    public static async Task<string> SprintStandup(PlaneApiService svc, ILogger logger)
+    public static async Task<string> SprintStandup(PlaneApiService svc, ILogger<PlanePrompts> logger)
     {
         logger.LogInformation("Prompt: SprintStandup called");
 

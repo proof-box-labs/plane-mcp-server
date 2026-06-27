@@ -1,15 +1,15 @@
-using System.ComponentModel;
-using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Server;
+using System.ComponentModel;
+using System.Text.Json;
 
 namespace Plane.Core;
 
-[McpServerResourceType, Description("Resources for interacting with work items in Plane.")]
-public static class PlaneResources
+[McpServerResourceType, Description("Resources for managing work items in Plane.")]
+public class PlaneResources
 {
     [McpServerResource(UriTemplate = "plane://states", Name = "All States", MimeType = "application/json")]
-    public static async Task<string> GetAllStates(PlaneApiService svc, ILogger logger)
+    public static async Task<string> GetAllStates(PlaneApiService svc, ILogger<PlaneResources> logger)
     {
         logger.LogDebug("Resource: plane://states requested");
         var json = await svc.GetProjectStatesAsync();
@@ -28,7 +28,7 @@ public static class PlaneResources
     }
 
     [McpServerResource(UriTemplate = "plane://work-items", Name = "All Work Items", MimeType = "application/json")]
-    public static async Task<string> GetAllWorkItems(PlaneApiService svc, ILogger logger)
+    public static async Task<string> GetAllWorkItems(PlaneApiService svc, ILogger<PlaneResources> logger)
     {
         logger.LogDebug("Resource: plane://work-items requested");
         var json = await svc.GetWorkItemsAsync();
@@ -48,7 +48,7 @@ public static class PlaneResources
     }
 
     [McpServerResource(UriTemplate = "plane://work-items/{id}", Name = "Work Item by ID", MimeType = "application/json")]
-    public static async Task<string> GetWorkItemById(PlaneApiService svc, ILogger logger, string id)
+    public static async Task<string> GetWorkItemById(PlaneApiService svc, ILogger<PlaneResources> logger, string id)
     {
         logger.LogDebug("Resource: plane://work-items/{Id} requested", id);
         var json = await svc.GetWorkItemByIdAsync(id);

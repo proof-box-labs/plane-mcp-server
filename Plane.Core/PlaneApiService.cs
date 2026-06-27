@@ -5,7 +5,12 @@ using Microsoft.Extensions.Logging;
 
 namespace Plane.Core;
 
-public class PlaneApiService(IHttpClientFactory httpClientFactory, string baseUrl, string workspace, string projectId, string apiKey, ILogger<PlaneApiService> logger)
+public class PlaneApiService(IHttpClientFactory httpClientFactory, 
+    string baseUrl, 
+    string workspace, 
+    string projectId, 
+    string apiKey, 
+    ILogger<PlaneApiService> logger)
 {
     private readonly string _baseUrl = baseUrl.TrimEnd('/');
 
@@ -23,6 +28,7 @@ public class PlaneApiService(IHttpClientFactory httpClientFactory, string baseUr
     }
 
     #region Work Items
+
     public async Task<string> GetWorkItemsAsync()
     {
         var allItems = new List<JsonElement>();
@@ -121,6 +127,7 @@ public class PlaneApiService(IHttpClientFactory httpClientFactory, string baseUr
 
         logger.LogInformation("Work item {Id} deleted successfully", id);
     }
+
     #endregion Work Items
 
     private HttpClient CreateClient()

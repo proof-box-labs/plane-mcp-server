@@ -19,6 +19,7 @@ Once registered, you can tell Claude things like:
 - [Testing with MCP Inspector](#testing-with-mcp-inspector)
 - [Register in VS Code](#register-in-vs-code)
 - [Register in Claude Desktop](#register-in-claude-desktop)
+- [Use from Semantic Kernel](#use-from-semantic-kernel)
 - [Logging](#logging)
 - [How It Works](#how-it-works)
 
@@ -123,7 +124,9 @@ Write operations — Claude calls these autonomously when the user asks it to ac
 | Tool | Description |
 |---|---|
 | `CreateWorkItem` | Creates a new work item with a `name`, `description`, and `stateId` |
-| `UpdateWorkItem` | Updates a work item's `name` and/or `state` by ID |
+| `BulkCreateWorkItems` | Creates several work items from a comma-separated list, reporting progress after each |
+| `AutoDescribeWorkItem` | Creates a work item whose description is AI-generated via sampling (the server asks the client's LLM to write it) |
+| `UpdateWorkItem` | Updates a work item's `name`, `description`, and/or `state` by ID |
 | `DeleteWorkItem` | Deletes a work item by ID |
 
 #### `CreateWorkItem` parameters
@@ -141,6 +144,7 @@ Write operations — Claude calls these autonomously when the user asks it to ac
 | `id` | string | Work item ID to update |
 | `stateId` | string *(optional)* | New state UUID |
 | `name` | string *(optional)* | New title |
+| `description` | string *(optional)* | New description |
 
 ---
 
@@ -160,8 +164,8 @@ Reusable instruction templates users can invoke by name from the MCP client.
 
 | Prompt | Parameters | Description |
 |---|---|---|
-| `CreateBugReport` | `title`, `steps` | Looks up the Bug/Backlog state automatically, then creates the work item |
-| `SprintStandup` | *(none)* | Reads all work items and returns a bullet-point summary of in-progress items |
+| `CreateBug` | `title`, `steps` | Looks up the "Bug" state automatically, then returns an instruction to create the work item |
+| `SprintStandup` | *(none)* | Reads all work items and returns a bullet-point summary of in-progress/in-review items |
 
 ---
 
@@ -917,7 +921,7 @@ This starts the Inspector UI (usually at `http://localhost:5173`) and spawns the
 1. Open `http://localhost:5173` in your browser.
 2. The **Resources** tab lists `plane://states`, `plane://work-items`, and `plane://work-items/{id}`.
 3. Fetch `plane://states` to get valid state IDs, then copy one.
-4. The **Tools** tab lists `CreateWorkItem`, `UpdateWorkItem`, and `DeleteWorkItem`.
+4. The **Tools** tab lists `CreateWorkItem`, `BulkCreateWorkItems`, `AutoDescribeWorkItem`, `UpdateWorkItem`, and `DeleteWorkItem`.
 5. Click **`CreateWorkItem`**, fill in `name`, `description`, and paste the `stateId`, then **Run Tool**.
 6. Verify the new item appears in your Plane project board.
 
@@ -1021,6 +1025,41 @@ Then use the published executable in your config:
 
 ---
 
+## Use from Semantic Kernel
+
+[Semantic Kernel](https://learn.microsoft.com/semantic-kernel/) can consume this server as an MCP client and expose every tool as a native `KernelFunction`. Because MCP tools become `KernelFunction`s, the kernel's automatic function-calling loop can invoke `CreateWorkItem`, `UpdateWorkItem`, and the rest on its own — no manual tool dispatch.
+
+Add the `Microsoft.SemanticKernel` and `ModelContextProtocol` NuGet packages, then connect to the HTTP host's SSE endpoint, import the tools, and prompt the kernel:
+
+```csharp
+// nuget: Microsoft.SemanticKernel + ModelContextProtocol
+var mcpClient = await McpClientFactory.CreateAsync(
+    new SseClientTransport(new() {
+        Endpoint = new Uri("https://plane-mcp-http.azurecontainerapps.io/mcp/sse"),
+        AdditionalHeaders = new { X_MCP_Key = "your-access-key" }
+    }));
+
+// Convert every MCP tool into a Semantic Kernel KernelFunction — one line
+var tools = await mcpClient.ListToolsAsync();
+var plugin = KernelPluginFactory.CreateFromFunctions("Plane",
+    tools.Select(t => t.AsKernelFunction()));
+
+var kernel = Kernel.CreateBuilder()
+    .AddAzureOpenAIChatCompletion("gpt-4o", endpoint, apiKey)
+    .Build();
+kernel.Plugins.Add(plugin);
+
+// Now the kernel agent can call your Plane tools autonomously
+var response = await kernel.InvokePromptAsync(
+    "Create a bug called 'Checkout crash on iOS 17' in the backlog.");
+```
+
+- **`Endpoint`** points at the [HTTP transport host](#build--run)'s `/mcp/sse` route — use the deployed URL above, or `http://localhost:5124/mcp/sse` when running locally.
+- **`X_MCP_Key`** supplies the `X-MCP-Key` header the HTTP host enforces when `McpAccessKey` is set in config (see [Configuration](#configuration)). Drop it if no access key is configured.
+- **`AsKernelFunction()`** wraps each MCP tool's name, description, and `InputSchema` so the kernel's planner can call it like any other function.
+
+---
+
 ## Logging
 
 All components use `Microsoft.Extensions.Logging` (the same API as any .NET app). Logs are always written to **stderr** — never stdout — so the stdio JSON-RPC channel stays clean.
@@ -1029,10 +1068,10 @@ All components use `Microsoft.Extensions.Logging` (the same API as any .NET app)
 |---|---|---|
 | `PlaneApiService` | `ILogger<PlaneApiService>` (constructor) | `Debug`: request URLs, response sizes. `Information`: write operations, pagination totals. |
 | `PlaneTools` | `ILogger<PlaneTools>` (method param) | `Information`: tool called / succeeded. `Error`: caught exceptions. |
-| `PlaneResources` | `ILogger` (method param) | `Debug`: resource requested, item count returned. |
-| `PlanePrompts` | `ILogger` (method param) | `Information`: prompt invoked, result. `Warning`: expected state not found. |
+| `PlaneResources` | `ILogger<PlaneResources>` (method param) | `Debug`: resource requested, item count returned. |
+| `PlanePrompts` | `ILogger<PlanePrompts>` (method param) | `Information`: prompt invoked, result. `Warning`: expected state not found. |
 
-> `PlaneResources` and `PlanePrompts` use the non-generic `ILogger` because C# does not allow `static` classes as `ILogger<T>` type arguments.
+> `PlaneResources` and `PlanePrompts` are declared as **non-static** classes (their methods stay `static`) specifically so they can take `ILogger<T>` as a method parameter. The bare non-generic `ILogger` is **not** registered in the DI container, so injecting it directly throws *"No service for type 'ILogger' has been registered"* when the tool/resource is invoked — and a `static` class cannot be used as the `ILogger<T>` type argument (CS0718). Dropping `static` from the class resolves both.
 
 **Where to see logs:**
 
