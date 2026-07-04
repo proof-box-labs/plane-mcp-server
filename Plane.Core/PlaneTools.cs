@@ -67,7 +67,8 @@ public class PlaneTools
             }
 
             // Report percentage complete after every item (success or failure)
-            progress.Report(created + failed.Count * 100 / items.Length);
+            var totalProcessed = created + failed.Count;
+            progress.Report(totalProcessed * 100 / items.Length);
         }
 
         return failed.Count == 0
