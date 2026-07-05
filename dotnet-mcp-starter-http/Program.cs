@@ -1,32 +1,40 @@
+using System.Security.Cryptography;
+using System.Text;
 using Plane.Core;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var apiKey = builder.Configuration["PlaneApiKey"] ?? throw new InvalidOperationException("PlaneApiKey missing");
-var baseUrl = builder.Configuration["BaseUrl"] ?? throw new InvalidOperationException("BaseUrl missing");
-var ws = builder.Configuration["Workspace"] ?? throw new InvalidOperationException("Workspace missing");
-var proj = builder.Configuration["ProjectId"] ?? throw new InvalidOperationException("ProjectId missing");
+var planeOptions = new PlaneOptions
+{
+    ApiKey = builder.Configuration["PlaneApiKey"] ?? throw new InvalidOperationException("PlaneApiKey missing"),
+    BaseUrl = builder.Configuration["BaseUrl"] ?? throw new InvalidOperationException("BaseUrl missing"),
+    Workspace = builder.Configuration["Workspace"] ?? throw new InvalidOperationException("Workspace missing"),
+    ProjectId = builder.Configuration["ProjectId"] ?? throw new InvalidOperationException("ProjectId missing"),
+};
 
 builder.Services.AddHttpClient();
-builder.Services.AddSingleton(sp =>
-    new PlaneApiService(
-        sp.GetRequiredService<IHttpClientFactory>(),
-        baseUrl, ws, proj, apiKey,
-        sp.GetRequiredService<ILogger<PlaneApiService>>()));
+builder.Services.AddSingleton(planeOptions);
+builder.Services.AddSingleton<PlaneApiService>();
 builder.Services.AddMcpServer()
 .WithHttpTransport()
 .WithToolsFromAssembly();
 
 var app = builder.Build();
 
-// Simple bearer-key guard
-app.Use(async (ctx, next) =>
+// Simple bearer-key guard; constant-time comparison to avoid timing side channels
+var mcpAccessKeyBytes = builder.Configuration["McpAccessKey"] is { Length: > 0 } mcpAccessKey
+    ? Encoding.UTF8.GetBytes(mcpAccessKey)
+    : null;
+if (mcpAccessKeyBytes is not null)
 {
-    var key = builder.Configuration["McpAccessKey"];
-    if (!string.IsNullOrEmpty(key) && ctx.Request.Headers["X-MCP-Key"] != key)
-    { ctx.Response.StatusCode = 401; return; }
-    await next();
-});
+    app.Use(async (ctx, next) =>
+    {
+        var provided = Encoding.UTF8.GetBytes(ctx.Request.Headers["X-MCP-Key"].ToString());
+        if (!CryptographicOperations.FixedTimeEquals(provided, mcpAccessKeyBytes))
+        { ctx.Response.StatusCode = 401; return; }
+        await next();
+    });
+}
 
 app.MapMcp("/mcp");
 app.Run();

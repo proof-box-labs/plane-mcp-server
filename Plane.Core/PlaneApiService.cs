@@ -1,3 +1,4 @@
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -5,18 +6,17 @@ using Microsoft.Extensions.Logging;
 
 namespace Plane.Core;
 
-public class PlaneApiService(IHttpClientFactory httpClientFactory, 
-    string baseUrl, 
-    string workspace, 
-    string projectId, 
-    string apiKey, 
+public class PlaneApiService(IHttpClientFactory httpClientFactory,
+    PlaneOptions options,
     ILogger<PlaneApiService> logger)
 {
-    private readonly string _baseUrl = baseUrl.TrimEnd('/');
+    private readonly string _baseUrl = options.BaseUrl.TrimEnd('/');
+    private readonly string _workspace = options.Workspace;
+    private readonly string _projectId = options.ProjectId;
 
     public async Task<string> GetProjectStatesAsync()
     {
-        var url = $"{_baseUrl}/api/v1/workspaces/{workspace}/projects/{projectId}/states/";
+        var url = $"{_baseUrl}/api/v1/workspaces/{_workspace}/projects/{_projectId}/states/";
         logger.LogDebug("Fetching project states from {Url}", url);
 
         var response = await CreateClient().GetAsync(url);
@@ -32,7 +32,7 @@ public class PlaneApiService(IHttpClientFactory httpClientFactory,
     public async Task<string> GetWorkItemsAsync()
     {
         var allItems = new List<JsonElement>();
-        var url = $"{_baseUrl}/api/v1/workspaces/{workspace}/projects/{projectId}/work-items/?per_page=100";
+        var url = $"{_baseUrl}/api/v1/workspaces/{_workspace}/projects/{_projectId}/work-items/?per_page=100";
         var page = 1;
 
         logger.LogInformation("Fetching all work items (paginated)");
@@ -65,7 +65,7 @@ public class PlaneApiService(IHttpClientFactory httpClientFactory,
 
     public async Task<string> GetWorkItemByIdAsync(string id)
     {
-        var url = $"{_baseUrl}/api/v1/workspaces/{workspace}/projects/{projectId}/work-items/{id}/";
+        var url = $"{_baseUrl}/api/v1/workspaces/{_workspace}/projects/{_projectId}/work-items/{id}/";
         logger.LogDebug("Fetching work item {Id}", id);
 
         var response = await CreateClient().GetAsync(url);
@@ -76,13 +76,13 @@ public class PlaneApiService(IHttpClientFactory httpClientFactory,
 
     public async Task<string> CreateWorkItemAsync(string name, string description, string stateId)
     {
-        var url = $"{_baseUrl}/api/v1/workspaces/{workspace}/projects/{projectId}/work-items/";
+        var url = $"{_baseUrl}/api/v1/workspaces/{_workspace}/projects/{_projectId}/work-items/";
         logger.LogInformation("Creating work item: Name={Name}, StateId={StateId}", name, stateId);
 
         var requestBody = new
         {
             name,
-            description_html = $"<p>{description}</p>",
+            description_html = $"<p>{WebUtility.HtmlEncode(description)}</p>",
             state = stateId
         };
 
@@ -103,11 +103,11 @@ public class PlaneApiService(IHttpClientFactory httpClientFactory,
 
         if (stateId is not null) body["state"] = stateId;
         if (name is not null) body["name"] = name;
-        if (description is not null) body["description_html"] = $"<p>{description}</p>";
+        if (description is not null) body["description_html"] = $"<p>{WebUtility.HtmlEncode(description)}</p>";
 
         logger.LogInformation("Updating work item {Id}: fields=[{Fields}]", id, string.Join(", ", body.Keys));
 
-        var url = $"{_baseUrl}/api/v1/workspaces/{workspace}/projects/{projectId}/work-items/{id}/";
+        var url = $"{_baseUrl}/api/v1/workspaces/{_workspace}/projects/{_projectId}/work-items/{id}/";
 
         var res = await CreateClient().PatchAsJsonAsync(url, body);
         res.EnsureSuccessStatusCode();
@@ -119,7 +119,7 @@ public class PlaneApiService(IHttpClientFactory httpClientFactory,
 
     public async Task DeleteWorkItemAsync(string id)
     {
-        var url = $"{_baseUrl}/api/v1/workspaces/{workspace}/projects/{projectId}/work-items/{id}/";
+        var url = $"{_baseUrl}/api/v1/workspaces/{_workspace}/projects/{_projectId}/work-items/{id}/";
         logger.LogInformation("Deleting work item {Id}", id);
 
         var response = await CreateClient().DeleteAsync(url);
@@ -133,7 +133,7 @@ public class PlaneApiService(IHttpClientFactory httpClientFactory,
     private HttpClient CreateClient()
     {
         var httpClient = httpClientFactory.CreateClient();
-        httpClient.DefaultRequestHeaders.Add("X-API-Key", apiKey);
+        httpClient.DefaultRequestHeaders.Add("X-API-Key", options.ApiKey);
         return httpClient;
     }
 }

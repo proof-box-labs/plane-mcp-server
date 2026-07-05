@@ -17,21 +17,21 @@ builder.Configuration
     .AddUserSecrets<Program>()
     .AddEnvironmentVariables();
 
-var planeApiKey = builder.Configuration["PlaneApiKey"]
-    ?? throw new InvalidOperationException("PlaneApiKey is not configured.");
-var planeBaseUrl = builder.Configuration["BaseUrl"]
-    ?? throw new InvalidOperationException("PlaneBaseUrl is not configured.");
-var planeWorkspace = builder.Configuration["Workspace"]
-    ?? throw new InvalidOperationException("PlaneWorkspace is not configured.");
-var planeProjectId = builder.Configuration["ProjectId"]
-    ?? throw new InvalidOperationException("PlaneProjectId is not configured.");
+var planeOptions = new PlaneOptions
+{
+    ApiKey = builder.Configuration["PlaneApiKey"]
+        ?? throw new InvalidOperationException("PlaneApiKey is not configured."),
+    BaseUrl = builder.Configuration["BaseUrl"]
+        ?? throw new InvalidOperationException("BaseUrl is not configured."),
+    Workspace = builder.Configuration["Workspace"]
+        ?? throw new InvalidOperationException("Workspace is not configured."),
+    ProjectId = builder.Configuration["ProjectId"]
+        ?? throw new InvalidOperationException("ProjectId is not configured."),
+};
 
 builder.Services.AddHttpClient();
-builder.Services.AddSingleton(sp =>
-    new PlaneApiService(
-        sp.GetRequiredService<IHttpClientFactory>(),
-        planeBaseUrl, planeWorkspace, planeProjectId, planeApiKey,
-        sp.GetRequiredService<ILogger<PlaneApiService>>()));
+builder.Services.AddSingleton(planeOptions);
+builder.Services.AddSingleton<PlaneApiService>();
 
 builder.Services
     .AddMcpServer()

@@ -17,6 +17,7 @@ Once registered, you can tell Claude things like:
 - [MCP Capabilities](#mcp-capabilities)
 - [Testing with MCP Inspector](#testing-with-mcp-inspector)
 - [Register in VS Code](#register-in-vs-code)
+- [Register in Claude Code](#register-in-claude-code)
 - [Register in Claude Desktop](#register-in-claude-desktop)
 - [Use from Semantic Kernel](#use-from-semantic-kernel)
 - [Logging](#logging)
@@ -226,6 +227,118 @@ A `.vscode/mcp.json` is already included in this repo:
 3. In a Copilot Chat or Claude chat window, the Plane tools and resources are now available.
 
 > **Tip**: If tools don't appear after a code change, run **"MCP: Restart Server"** from the Command Palette to pick up the new build.
+
+---
+
+## Register in Claude Code
+
+Claude Code (the CLI / desktop app) supports MCP servers at **three scopes**. A scope answers two questions: *where is the config stored?* and *who gets the server?*
+
+| Scope | Stored in | Available to |
+|---|---|---|
+| **local** *(default)* | `~/.claude.json`, under a key for this project's path | Only you, and only when working in this repo |
+| **project** | `.mcp.json` at the repo root (checked into git) | Everyone who clones the repo |
+| **user** | `~/.claude.json`, top-level `mcpServers` | Only you, but in **every** project on your machine |
+
+### How this repo is registered
+
+This repo uses **project scope** — the `.mcp.json` at the root:
+
+```json
+{
+  "mcpServers": {
+    "plane-mcp-server": {
+      "command": "dotnet",
+      "args": ["exec", "dotnet-mcp-starter/bin/Release/net10.0/dotnet-mcp-starter.dll"]
+    }
+  }
+}
+```
+
+Claude Code spawns this command as a child process and speaks MCP JSON-RPC over its stdin/stdout (which is why the stdio host must never write logs to stdout). Because project-scoped servers arrive with the repo rather than from your own config, Claude Code asks you to **approve** them once per project before starting them. Relative paths in `.mcp.json` resolve against the repo root, so the config works for every clone — but it requires a Release build to exist (`dotnet build -c Release`).
+
+### The three scopes in detail
+
+**local** — the default when you run `claude mcp add` with no `--scope` flag. The entry is written to `~/.claude.json` under `"projects" → "<this repo's absolute path>" → "mcpServers"`. It is private to your machine (never committed) *and* tied to this one directory — open a different repo and the server isn't there. Use it for experiments, or for servers whose command line contains machine-specific paths or secrets you don't want in git.
+
+#### Where `~/.claude.json` actually is
+
+`~` is your home directory, so the real file on disk is:
+
+| OS | Path |
+|---|---|
+| Windows | `C:\Users\<you>\.claude.json` |
+| macOS / Linux | `/home/<you>/.claude.json` or `/Users/<you>/.claude.json` |
+
+It is a **single file for everything** — user scope, local scope for every project you've ever opened, and project-server approvals all live in it. There is no per-project folder on disk; projects are just JSON keys (absolute paths with forward slashes):
+
+```json
+{
+  "mcpServers": {
+    // ← USER scope: servers here are available in every project
+  },
+  "projects": {
+    "F:/Projects/proof-box/AI-DataScience/dotnet-mcp-starter": {
+      "mcpServers": {
+        // ← LOCAL scope: servers here exist only for this repo
+      },
+      "enabledMcpjsonServers": [],   // .mcp.json servers you approved
+      "disabledMcpjsonServers": []   // .mcp.json servers you rejected
+      // ...other per-project state (history, settings, ...)
+    },
+    "F:/Projects/some-other-repo": { "mcpServers": { } }
+  }
+}
+```
+
+Note this repo's project-scope server (`.mcp.json`) never appears in `"mcpServers"` above — only your one-time approval of it is recorded, in `enabledMcpjsonServers`.
+
+**project** — written to `.mcp.json` in the repo root, intended to be committed. Use it for servers the whole team should share (like this one). No secrets in this file — this project keeps the Plane API key in .NET user secrets instead.
+
+**user** — written to the top-level `"mcpServers"` in `~/.claude.json`. Follows you into every project. Use it for general-purpose servers you always want (a filesystem server, a browser tool, etc.), not for project-specific ones like this.
+
+**Precedence**: if the same server name exists in multiple scopes, **local wins over project, which wins over user**.
+
+### Managing servers with the `claude mcp` CLI
+
+You don't need to edit any JSON by hand — all three scopes are managed by the same command, differing only in `--scope`:
+
+```bash
+# local (default — no --scope needed)
+claude mcp add plane-mcp-server -- dotnet exec dotnet-mcp-starter/bin/Release/net10.0/dotnet-mcp-starter.dll
+
+# project (writes .mcp.json — equivalent to the file already in this repo)
+claude mcp add --scope project plane-mcp-server -- dotnet exec dotnet-mcp-starter/bin/Release/net10.0/dotnet-mcp-starter.dll
+
+# user (available in all your projects)
+claude mcp add --scope user plane-mcp-server -- dotnet exec F:/path/to/repo/dotnet-mcp-starter/bin/Release/net10.0/dotnet-mcp-starter.dll
+```
+
+> Everything after `--` is the server's launch command. For **user** scope always use an **absolute** path — the server may be started from any working directory.
+
+Other useful commands:
+
+```bash
+claude mcp list                        # all registered servers + connection status
+claude mcp get plane-mcp-server        # details for one server
+claude mcp remove plane-mcp-server     # remove (add --scope to target a specific scope)
+claude /mcp                            # inside a session: status, approve/reset project servers
+```
+
+The HTTP host can be registered too, using a transport type instead of a command:
+
+```bash
+claude mcp add --transport http plane-mcp-http http://localhost:5124/mcp
+```
+
+### What Claude Code does with the server
+
+Once connected, each MCP capability surfaces differently inside Claude Code:
+
+- **Tools** appear as `mcp__plane-mcp-server__create_work_item`, `..._update_work_item`, etc. (C# method names are converted to snake_case) and are called autonomously.
+- **Resources** (`plane://states`, …) are readable via Claude Code's built-in resource tools and as `@plane-mcp-server:plane://states` mentions.
+- **Prompts** become slash commands: `/mcp__plane-mcp-server__create_bug`.
+- **Sampling** (`AutoDescribeWorkItem`'s `SampleAsync`) is supported — Claude Code answers the server's `sampling/createMessage` request with its own model.
 
 ---
 

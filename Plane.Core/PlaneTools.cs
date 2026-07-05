@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using System.ComponentModel;
@@ -39,7 +40,7 @@ public class PlaneTools
     public static async Task<string> BulkCreateWorkItems(
         PlaneApiService svc,
         ILogger<PlaneTools> logger,
-        IProgress<int> progress,
+        IProgress<ProgressNotificationValue> progress,
         [Description("Comma-separated list of work item names to create.")] string names,
         [Description("State ID from the plane://states resource applied to every item.")] string stateId,
         [Description("Description applied to every item (optional).")] string description = "",
@@ -66,9 +67,9 @@ public class PlaneTools
                 failed.Add(name);
             }
 
-            // Report percentage complete after every item (success or failure)
+            // Report progress after every item (success or failure)
             var totalProcessed = created + failed.Count;
-            progress.Report(totalProcessed * 100 / items.Length);
+            progress.Report(new() { Progress = totalProcessed, Total = items.Length, Message = name });
         }
 
         return failed.Count == 0
