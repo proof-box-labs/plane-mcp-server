@@ -974,6 +974,524 @@ Calls Plane API, returns JSON
 
 ---
 
+### Scaling handlers — avoiding the giant `switch`
+
+The `WithReadResourceHandler` examples above match URIs with `if`/`switch`. That works for three resources; with thirty it becomes an unmaintainable wall where every new resource means editing the same method. The fix is the strategy pattern: one small class per resource, discovered via DI, and a dispatcher that picks the right one.
+
+Each handler declares what it can handle and how to handle it:
+
+```csharp
+public interface IMcpResourceHandler
+{
+    // The prefix, exact URI, or template pattern this class handles
+    string UriPattern { get; }
+
+    // Checks if this handler is responsible for the incoming URI
+    bool CanHandle(string uri);
+
+    // Executes the actual data retrieval logic
+    Task<ReadResourceResult> HandleAsync(string uri, CancellationToken ct);
+}
+```
+
+One class per resource — each with its own dependencies, each independently testable:
+
+```csharp
+// ── Exact-URI handler ────────────────────────────────────────────────────────
+public class StatesResourceHandler : IMcpResourceHandler
+{
+    private readonly PlaneApiService _planeApi;
+
+    public StatesResourceHandler(PlaneApiService planeApi) => _planeApi = planeApi;
+
+    public string UriPattern => "plane://states";
+
+    public bool CanHandle(string uri) => uri == UriPattern;
+
+    public async Task<ReadResourceResult> HandleAsync(string uri, CancellationToken ct)
+    {
+        var json = await _planeApi.GetStatesAsync(ct);
+        return new ReadResourceResult
+        {
+            Contents = [new TextResourceContents
+            {
+                Uri = uri, Text = json, MimeType = "application/json"
+            }]
+        };
+    }
+}
+
+// ── Prefix/template handler ──────────────────────────────────────────────────
+public class WorkItemResourceHandler : IMcpResourceHandler
+{
+    private readonly PlaneApiService _planeApi;
+
+    public WorkItemResourceHandler(PlaneApiService planeApi) => _planeApi = planeApi;
+
+    public string UriPattern => "plane://work-items/{id}";
+
+    // Matches plane://work-items/<anything-non-empty>
+    public bool CanHandle(string uri) =>
+        uri.StartsWith("plane://work-items/") &&
+        uri.Length > "plane://work-items/".Length;
+
+    public async Task<ReadResourceResult> HandleAsync(string uri, CancellationToken ct)
+    {
+        var id = uri["plane://work-items/".Length..];
+        var json = await _planeApi.GetWorkItemAsync(id, ct);
+        return new ReadResourceResult
+        {
+            Contents = [new TextResourceContents
+            {
+                Uri = uri, Text = json, MimeType = "application/json"
+            }]
+        };
+    }
+}
+```
+
+Register every handler under the same interface, then the dispatcher shrinks to a lookup — it never changes again, no matter how many resources you add:
+
+```csharp
+// ── DI registration — adding a resource = adding one line here ──────────────
+builder.Services.AddSingleton<IMcpResourceHandler, StatesResourceHandler>();
+builder.Services.AddSingleton<IMcpResourceHandler, WorkItemResourceHandler>();
+// ...or auto-register every implementation in the assembly with Scrutor:
+// builder.Services.Scan(s => s.FromAssemblyOf<IMcpResourceHandler>()
+//     .AddClasses(c => c.AssignableTo<IMcpResourceHandler>())
+//     .AsImplementedInterfaces().WithSingletonLifetime());
+
+builder.Services
+    .AddMcpServer()
+    .WithReadResourceHandler(async (ctx, ct) =>
+    {
+        var uri = ctx.Params?.Uri ?? throw new McpException("URI required");
+
+        // Resolve ALL registered handlers and pick the one that claims this URI
+        var handlers = ctx.Services!.GetRequiredService<IEnumerable<IMcpResourceHandler>>();
+
+        var handler = handlers.FirstOrDefault(h => h.CanHandle(uri))
+            ?? throw new McpException($"Unknown resource URI: {uri}");
+
+        return await handler.HandleAsync(uri, ct);
+    });
+```
+
+**How the flow works:**
+
+```
+Client calls: resources/read  { uri: "plane://work-items/abc-123" }
+                  │
+                  ▼
+Dispatcher asks each handler: CanHandle(uri)?
+  StatesResourceHandler    →  false  (uri != "plane://states")
+  WorkItemResourceHandler  →  true   (starts with "plane://work-items/")
+                  │
+                  ▼
+WorkItemResourceHandler.HandleAsync extracts id = "abc-123"
+Calls Plane API, returns ReadResourceResult
+```
+
+The `UriPattern` property doubles as the advertisement source — `WithListResourcesHandler` / `WithListResourceTemplatesHandler` can build their result lists from the same registered handlers, so the list and read sides can never drift apart:
+
+```csharp
+.WithListResourceTemplatesHandler(async (ctx, ct) =>
+{
+    var handlers = ctx.Services!.GetRequiredService<IEnumerable<IMcpResourceHandler>>();
+    return new ListResourceTemplatesResult
+    {
+        ResourceTemplates = handlers
+            .Select(h => new ResourceTemplate { UriTemplate = h.UriPattern })
+            .ToList()
+    };
+})
+```
+
+> **Note**: the same pattern applies to tools and prompts — an `IMcpToolHandler` with `string Name` + `HandleAsync(args, ct)` replaces the `switch` in `WithCallToolHandler`, and an `IMcpPromptHandler` does the same for `WithGetPromptHandler`. If handler order matters (overlapping prefixes), register the most specific handlers first or add a `Priority` property.
+
+---
+
+### Returning more than text — content block types
+
+Every example so far returns `TextContentBlock` / `TextResourceContents`, but MCP results are arrays of content blocks and text is only one kind. Tools and prompts can return images and audio; resources can return raw binary. Which blocks the client actually renders depends on the client (Claude, Inspector, etc.), but the protocol supports all of these.
+
+#### Images from tools (`ImageContentBlock`)
+
+If a tool generates a chart, captures a screenshot, or processes an image, return it directly as a base64-encoded string — no need to write it to disk and hand back a path:
+
+```csharp
+.WithCallToolHandler(async (ctx, ct) =>
+{
+    // e.g. render a burndown chart for the current sprint
+    byte[] pngBytes = await chartService.RenderBurndownPngAsync(ct);
+
+    return new CallToolResult
+    {
+        Content =
+        [
+            new ImageContentBlock
+            {
+                Data     = Convert.ToBase64String(pngBytes),  // base64, no data: prefix
+                MimeType = "image/png"
+            }
+        ]
+    };
+});
+```
+
+#### Audio from tools (`AudioContentBlock`)
+
+Same shape as images — base64 data plus a mime type. Useful for TTS output, recorded notifications, or any audio a tool produces:
+
+```csharp
+byte[] wavBytes = await ttsService.SynthesizeAsync("Sprint standup summary…", ct);
+
+return new CallToolResult
+{
+    Content =
+    [
+        new AudioContentBlock
+        {
+            Data     = Convert.ToBase64String(wavBytes),
+            MimeType = "audio/wav"   // or audio/mpeg, audio/ogg…
+        }
+    ]
+};
+```
+
+#### Binary resources (`BlobResourceContents`)
+
+For `ReadResourceResult`, when the resource is not text (a PDF export, a ZIP, an image file), use `BlobResourceContents` instead of `TextResourceContents`:
+
+```csharp
+.WithReadResourceHandler(async (ctx, ct) =>
+{
+    var uri = ctx.Params?.Uri ?? throw new McpException("URI required");
+
+    // e.g. plane://exports/sprint-report.pdf
+    byte[] pdfBytes = await exportService.GetSprintReportAsync(ct);
+
+    return new ReadResourceResult
+    {
+        Contents =
+        [
+            new BlobResourceContents
+            {
+                Uri      = uri,
+                Blob     = Convert.ToBase64String(pdfBytes),  // base64-encoded binary
+                MimeType = "application/pdf"
+            }
+        ]
+    };
+});
+```
+
+#### Returning `ReadResourceResult` directly (attribute-based resources)
+
+The low-level handler above always builds a `ReadResourceResult` by hand — but attribute-based resources (the approach this project uses in `PlaneResources.cs`) don't have to. A `[McpServerResource]` method can simply return a `string`, and the framework wraps it in a `TextResourceContents` with a text mime type automatically:
+
+```csharp
+// Framework does the wrapping — fine for JSON/text
+[McpServerResource(UriTemplate = "plane://work-items/{id}")]
+public static async Task<string> GetWorkItem(PlaneApiService api, string id, CancellationToken ct)
+    => await api.GetWorkItemAsync(id, ct);
+```
+
+Return a `ReadResourceResult` directly instead when the default wrapping is wrong — i.e. when you need control over anything besides the text itself:
+
+- **Binary content** — a `string` return can only ever become `TextResourceContents`; PDFs, images, and archives need `BlobResourceContents`.
+- **An explicit `MimeType`** — so the client knows to render `application/json` vs `application/pdf` vs `image/png` rather than treating everything as plain text.
+- **An explicit `Uri`** — e.g. echoing back the fully-resolved template URI.
+- **Multiple `Contents` entries** — one read returning several files (say, a report plus its raw data).
+
+```csharp
+[McpServerResource(UriTemplate = "plane://attachments/{id}")]
+public static ReadResourceResult GetAttachment(string id) => new()
+{
+    Contents = [new BlobResourceContents
+    {
+        Uri = $"plane://attachments/{id}",
+        MimeType = "application/pdf",
+        Blob = Convert.ToBase64String(File.ReadAllBytes($"/cache/{id}.pdf"))
+    }]
+};
+```
+
+Rule of thumb: return `string` for textual data where the defaults are fine (this project's resources all qualify); return `ReadResourceResult` the moment the content is binary or the metadata matters.
+
+#### Mixing blocks in one result
+
+`Content` is an array — one tool call can return text *and* an image together, e.g. a summary paragraph plus the chart it describes:
+
+```csharp
+return new CallToolResult
+{
+    Content =
+    [
+        new TextContentBlock  { Text = "Sprint velocity is trending down 12% — chart attached." },
+        new ImageContentBlock { Data = chartBase64, MimeType = "image/png" }
+    ]
+};
+```
+
+#### Embedding vs linking resources (`EmbeddedResourceBlock` / `ResourceLinkBlock`)
+
+A tool result can carry a whole resource two ways. **Embed** it when the client should get the bytes right now, in-band:
+
+```csharp
+return new CallToolResult
+{
+    Content =
+    [
+        new TextContentBlock { Text = "Export complete — report attached." },
+        new EmbeddedResourceBlock
+        {
+            Resource = new BlobResourceContents
+            {
+                Uri      = "plane://exports/sprint-report.pdf",
+                MimeType = "application/pdf",
+                Blob     = Convert.ToBase64String(pdfBytes)
+            }
+        }
+    ]
+};
+```
+
+**Link** it when the payload is large or the client may not need it — return just the URI and let the client decide whether to follow up with `resources/read`:
+
+```csharp
+return new CallToolResult
+{
+    Content =
+    [
+        new TextContentBlock { Text = "Export complete." },
+        new ResourceLinkBlock
+        {
+            Uri         = "plane://exports/sprint-report.pdf",
+            Name        = "sprint-report.pdf",
+            Description = "PDF export of the current sprint",
+            MimeType    = "application/pdf"
+        }
+    ]
+};
+```
+
+Embedding costs bandwidth once, unconditionally; linking costs a second round-trip only if the client actually wants the bytes. For anything beyond a few hundred KB, link.
+
+#### Structured content — machine-readable results
+
+`Content` blocks are for *display*; `CallToolResult` also has a `StructuredContent` property (a `JsonNode`) for *data*. A client (or its LLM) can parse structured content reliably instead of regexing a text blob, and the tool can advertise an **output schema** so the client knows the shape in advance:
+
+```csharp
+return new CallToolResult
+{
+    // Human/LLM-readable fallback — spec recommends always including it
+    Content = [new TextContentBlock { Text = "3 open bugs, oldest is 12 days" }],
+
+    // Machine-readable payload, validated against the tool's outputSchema
+    StructuredContent = new JsonObject
+    {
+        ["openBugs"]     = 3,
+        ["oldestAgeDays"] = 12
+    }
+};
+```
+
+With attribute-based tools you rarely build this by hand — set `UseStructuredContent = true` and return a typed object; the framework serializes it into `StructuredContent` *and* generates the `outputSchema` from the type:
+
+```csharp
+public record BugStats(int OpenBugs, int OldestAgeDays);
+
+[McpServerTool(UseStructuredContent = true)]
+public static async Task<BugStats> GetBugStats(PlaneApiService api, CancellationToken ct)
+    => await ComputeStatsAsync(api, ct);
+```
+
+#### Signalling failure (`IsError`)
+
+Tool *execution* failures should not be protocol errors — a protocol-level `McpException` tells the client "the call itself was malformed", while `IsError = true` tells it "the call worked, the tool failed", which lets the LLM see the error text and self-correct (retry, fix arguments, try another tool):
+
+```csharp
+return new CallToolResult
+{
+    IsError = true,
+    Content = [new TextContentBlock { Text = "Plane API returned 404: work item not found." }]
+};
+```
+
+This is the low-level equivalent of what `PlaneTools.cs` does by catching exceptions and returning an error string — with the added benefit that the client can distinguish failure results programmatically instead of pattern-matching the text.
+
+#### Content blocks from attribute-based tools
+
+Just like resources (previous section), `[McpServerTool]` methods don't have to return `CallToolResult` — the framework converts common return types automatically:
+
+| Return type | Becomes |
+|---|---|
+| `string` | One `TextContentBlock` |
+| `AIContent` / `IEnumerable<AIContent>` (e.g. `DataContent` with image bytes) | Corresponding content block(s) |
+| Any other object | JSON-serialized into a `TextContentBlock` (and `StructuredContent`, when `UseStructuredContent = true`) |
+| `CallToolResult` | Used as-is — full control (mixed blocks, `IsError`, `StructuredContent`) |
+
+So the image example above can also be written without touching the low-level handler API:
+
+```csharp
+[McpServerTool]
+public static async Task<DataContent> RenderBurndownChart(ChartService charts, CancellationToken ct)
+{
+    byte[] png = await charts.RenderBurndownPngAsync(ct);
+    return new DataContent(png, "image/png");   // Microsoft.Extensions.AI type
+}
+```
+
+#### Cheat sheet — what each result type accepts
+
+| Result type | Content class | Purpose | Key properties |
+|---|---|---|---|
+| `CallToolResult` / `GetPromptResult` | `TextContentBlock` | Text or markdown | `Text` |
+| | `ImageContentBlock` | Generated/processed images | `Data` (base64), `MimeType` |
+| | `AudioContentBlock` | Audio clips (e.g. TTS output) | `Data` (base64), `MimeType` |
+| | `EmbeddedResourceBlock` | Inline a full resource (text or blob) in the result | `Resource` (`TextResourceContents` / `BlobResourceContents`) |
+| | `ResourceLinkBlock` | Point at a resource by URI without embedding its bytes | `Uri`, `Name`, `Description`, `MimeType` |
+| `ReadResourceResult` | `TextResourceContents` | Textual files (JSON, CSV, code) | `Uri`, `Text`, `MimeType` |
+| | `BlobResourceContents` | Binary files (PDFs, images, archives) | `Uri`, `Blob` (base64), `MimeType` |
+
+Beyond the `Content` array, `CallToolResult` also carries `StructuredContent` (machine-readable `JsonNode`, paired with the tool's `outputSchema`) and `IsError` (execution failed, but the call was valid — lets the LLM read the error and self-correct).
+
+> **Note**: base64 inflates payload size by ~33% and the whole result travels through the JSON-RPC channel, so keep binary payloads reasonably small. For large files, prefer `ResourceLinkBlock` — return the URI and let the client fetch it via `resources/read` only if it needs it. Always set `MimeType` on image/blob blocks; clients rely on it to decide how to render the data.
+
+---
+
+### Cursor pagination
+
+When a server exposes many tools (or resources/prompts), returning them all in one `tools/list` response gets expensive. MCP list endpoints support pagination: the server returns a page plus an opaque `NextCursor` string; the client passes that string back as `ctx.Params.Cursor` to fetch the next page. A `null` cursor means "no more pages".
+
+The cursor is **opaque to the client** — it never parses it, just echoes it back. The server decides what it encodes. Here it's a base64-encoded JSON payload holding the next start index:
+
+```csharp
+using System.Text.Json;
+
+public interface IConfigurationService
+{
+    Task<(List<Tool> Tools, string? NextCursor)> GetToolsPageAsync(
+        string? currentCursor, int pageSize, CancellationToken ct);
+}
+
+public class ConfigurationService : IConfigurationService
+{
+    // The complete master list of tools
+    private readonly List<Tool> _allTools;
+
+    public ConfigurationService(List<Tool> allTools)
+    {
+        _allTools = allTools;
+    }
+
+    public Task<(List<Tool> Tools, string? NextCursor)> GetToolsPageAsync(
+        string? currentCursor,
+        int pageSize,
+        CancellationToken ct)
+    {
+        int startIndex = 0;
+
+        // ── 1. Decode the incoming cursor (if any) ───────────────────────────
+        if (!string.IsNullOrEmpty(currentCursor))
+        {
+            try
+            {
+                // The cursor is just a base64-encoded JSON payload with an index
+                var decodedBytes = Convert.FromBase64String(currentCursor);
+                var cursorData = JsonSerializer.Deserialize<CursorPayload>(decodedBytes);
+                if (cursorData != null)
+                {
+                    startIndex = cursorData.NextIndex;
+                }
+            }
+            catch
+            {
+                // Malformed cursor: either throw McpException or
+                // safely fall back to the first page
+                startIndex = 0;
+            }
+        }
+
+        // ── 2. Slice out the current page ────────────────────────────────────
+        var pageTools = _allTools
+            .Skip(startIndex)
+            .Take(pageSize)
+            .ToList();
+
+        // ── 3. Build the next cursor only if more tools remain ───────────────
+        int nextIndex = startIndex + pageTools.Count;
+        string? nextCursor = null;
+
+        if (nextIndex < _allTools.Count)
+        {
+            var payload = new CursorPayload { NextIndex = nextIndex };
+            var jsonString = JsonSerializer.Serialize(payload);
+
+            // Base64-encode so the cursor is an opaque string to the client
+            nextCursor = Convert.ToBase64String(
+                System.Text.Encoding.UTF8.GetBytes(jsonString));
+        }
+
+        // ── 4. Return the page and the cursor for the next call ─────────────
+        return Task.FromResult((pageTools, nextCursor));
+    }
+
+    // Internal DTO holding the cursor state
+    private class CursorPayload
+    {
+        public int NextIndex { get; set; }
+    }
+}
+```
+
+Wire it into `WithListToolsHandler` — read `ctx.Params.Cursor`, return `NextCursor` on the result:
+
+```csharp
+builder.Services
+    .AddMcpServer()
+    .WithListToolsHandler(async (ctx, ct) =>
+    {
+        var configService = ctx.Services!.GetRequiredService<IConfigurationService>();
+
+        var (tools, nextCursor) = await configService.GetToolsPageAsync(
+            currentCursor: ctx.Params?.Cursor,   // null on the first call
+            pageSize: 25,
+            ct);
+
+        return new ListToolsResult
+        {
+            Tools      = tools,
+            NextCursor = nextCursor   // null = last page, client stops asking
+        };
+    });
+```
+
+**How the flow works:**
+
+```
+Client calls: tools/list  { }                          (no cursor — first page)
+                  │
+                  ▼
+Server:  startIndex = 0, returns tools 0–24
+         NextCursor = base64({"NextIndex":25})
+                  │
+                  ▼
+Client calls: tools/list  { cursor: "eyJOZXh0SW5kZXgiOjI1fQ==" }
+                  │
+                  ▼
+Server:  decodes cursor → startIndex = 25, returns tools 25–49
+         no tools remain → NextCursor = null
+                  │
+                  ▼
+Client sees NextCursor = null — stops paginating
+```
+
+> **Note**: the same `Cursor`/`NextCursor` pattern applies to `WithListResourcesHandler`, `WithListPromptsHandler`, and `WithListResourceTemplatesHandler` — every MCP list endpoint is paginated the same way. Never let clients construct cursors themselves; treat a cursor from a previous response as the only valid input.
+
+---
+
 ### Resource subscriptions
 
 Lets clients subscribe to a resource URI and receive a server-push notification when that data changes. The client sends `resources/subscribe`, the server registers the URI, and when the underlying data changes the server sends `notifications/resources/updated` — the client re-fetches the resource automatically.
