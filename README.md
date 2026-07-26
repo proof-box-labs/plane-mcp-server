@@ -403,41 +403,6 @@ Then use the published executable in your config:
 
 ---
 
-## Use from Semantic Kernel
-
-[Semantic Kernel](https://learn.microsoft.com/semantic-kernel/) can consume this server as an MCP client and expose every tool as a native `KernelFunction`. Because MCP tools become `KernelFunction`s, the kernel's automatic function-calling loop can invoke `CreateWorkItem`, `UpdateWorkItem`, and the rest on its own — no manual tool dispatch.
-
-Add the `Microsoft.SemanticKernel` and `ModelContextProtocol` NuGet packages, then connect to the HTTP host's SSE endpoint, import the tools, and prompt the kernel:
-
-```csharp
-// nuget: Microsoft.SemanticKernel + ModelContextProtocol
-var mcpClient = await McpClientFactory.CreateAsync(
-    new SseClientTransport(new() {
-        Endpoint = new Uri("https://plane-mcp-http.azurecontainerapps.io/mcp/sse"),
-        AdditionalHeaders = new { X_MCP_Key = "your-access-key" }
-    }));
-
-// Convert every MCP tool into a Semantic Kernel KernelFunction — one line
-var tools = await mcpClient.ListToolsAsync();
-var plugin = KernelPluginFactory.CreateFromFunctions("Plane",
-    tools.Select(t => t.AsKernelFunction()));
-
-var kernel = Kernel.CreateBuilder()
-    .AddAzureOpenAIChatCompletion("gpt-4o", endpoint, apiKey)
-    .Build();
-kernel.Plugins.Add(plugin);
-
-// Now the kernel agent can call your Plane tools autonomously
-var response = await kernel.InvokePromptAsync(
-    "Create a bug called 'Checkout crash on iOS 17' in the backlog.");
-```
-
-- **`Endpoint`** points at the [HTTP transport host](#build--run)'s `/mcp/sse` route — use the deployed URL above, or `http://localhost:5124/mcp/sse` when running locally.
-- **`X_MCP_Key`** supplies the `X-MCP-Key` header the HTTP host enforces when `McpAccessKey` is set in config (see [Configuration](#configuration)). Drop it if no access key is configured.
-- **`AsKernelFunction()`** wraps each MCP tool's name, description, and `InputSchema` so the kernel's planner can call it like any other function.
-
----
-
 ## Logging
 
 All components use `Microsoft.Extensions.Logging` (the same API as any .NET app). Logs are always written to **stderr** — never stdout — so the stdio JSON-RPC channel stays clean.
@@ -1748,3 +1713,102 @@ State IDs are exposed as the `plane://states` **resource**, not a tool. How an a
 - **VS Code Copilot (agent mode)** does *not* auto-invoke MCP resources — it only auto-invokes **tools**. Resources must be attached manually as context: in the Chat input click **Add Context (📎) → MCP Resources… → `plane-mcp-server` → "All States"**, then prompt. Without this, Copilot can't resolve the `stateId` and may fall back to running the server from the terminal (avoid — it puts the API key on the command line and won't work anyway, since the server is a stdio JSON-RPC loop, not a CLI).
 
 For client-agnostic access, expose state lookup as a **tool** (e.g. `list_states`) so any client can call it without depending on resource support.
+
+---
+
+## Appendix: MCP sampling — `Text`, `Annotations`, and `Meta`
+
+Sampling is the server asking the **client's** LLM to generate something (`AutoDescribeWorkItem` uses it via `McpServer.SampleAsync`). Each message you send or receive is built from **content blocks** (`TextContentBlock`, `ImageContentBlock`, …). Every content block carries three fields worth understanding:
+
+| Field | Who reads it | Shown on screen? | Purpose |
+|---|---|---|---|
+| `Text` | the LLM | ✅ yes (it *is* the prompt) | The actual instruction/content sent to the model. |
+| `Annotations` | the **client app's logic** | maybe (client decides) | Hints about *how* to treat the content — audience, priority, freshness. |
+| `Meta` (`_meta`) | **any code that inspects the message** (client, proxy, inspector) | ❌ never — raw data | Free-form app-specific metadata that rides along the wire. Not defined by the MCP spec. |
+
+Direction matters: a server-issued `SampleAsync` request flows **server → client**, so anything the server puts in `Annotations`/`Meta` is only useful to something on the **client** side (or a proxy/inspector in between). Off-the-shelf clients (Claude Desktop, Claude Code) ignore `_meta` — it only becomes useful when you control the client (like `dotnet-mcp-starter-client`) and read it in your own `SamplingHandler`.
+
+### `Text` — the prompt itself
+
+```csharp
+new TextContentBlock
+{
+    Text = $"Write a concise 2-sentence description for a software work item titled: \"{name}\". " +
+           "Focus on what needs to be done and why. No bullet points."
+}
+```
+
+This is the only required field. For a single-message sampling call (like `AutoDescribeWorkItem`), it's usually the *only* field you need — leave `Annotations` and `Meta` `null`.
+
+### `Annotations` — hints to the client
+
+An optional object with three optional fields:
+
+| Field | Meaning | Example value |
+|---|---|---|
+| `Audience` | Who the content is for — `Role.User`, `Role.Assistant`, or both | `[Role.Assistant]` = model-only, don't show the user |
+| `Priority` | Importance `0.0`–`1.0` — used when the client must trim context | `1.0` = must-keep, `0.2` = drop first |
+| `LastModified` | When the content was last changed | timestamp of a source document |
+
+They are **hints, not rules** — the client decides whether to honor them.
+
+**Example use cases (in this project):**
+
+- **`Audience`** — you add a *second* message giving the model background (project coding style, existing item titles) that must never be shown to the user. Tag that block `Audience = [Role.Assistant]`; keep the main instruction `[Role.User]`.
+- **`Priority`** — you send the main instruction plus two optional context blocks. On a client with a small context window, mark the extras `Priority = 0.2` so they're dropped before the instruction (`Priority = 1.0`).
+- **`LastModified`** — you feed the *existing* work-item description in for a rewrite; stamp it with `LastModified` so the client knows whether it's current or stale.
+
+```csharp
+new TextContentBlock
+{
+    Text = existingDescription,
+    Annotations = new()
+    {
+        Audience = [Role.Assistant],
+        Priority = 0.3f,
+        LastModified = DateTimeOffset.UtcNow,
+    }
+}
+```
+
+### `Meta` (`_meta`) — machine-readable tag, never displayed
+
+`Meta` produces **no logs or UI by itself** — it's an invisible sticker on the message. It's only useful if the *receiving* side reads it. Since sampling flows server → client, the server's `Meta` is read by the **client** (or a proxy/MCP Inspector in the middle), never by the server. For server-side tracing, use `ILogger` instead — `Meta` is not a logging mechanism.
+
+**Example use cases:**
+
+- **Round-trip tracing in a custom client** — the server attaches `Meta = { ["workItemName"] = name, ["requestId"] = Guid.NewGuid().ToString() }`. Your `dotnet-mcp-starter-client` `SamplingHandler` reads `request.Messages[0].Content[0].Meta` and logs which item triggered which sampling call.
+- **Prompt A/B testing** — `Meta = { ["promptVersion"] = "v2" }` lets the client branch on or record which prompt style produced a response.
+- **Debugging via MCP Inspector** — the Inspector shows raw JSON, so `_meta` is visible there for eyeballing message flow even without custom client code.
+
+```csharp
+// SERVER side — attach metadata to the outgoing sampling message
+new TextContentBlock
+{
+    Text = promptText,
+    Meta = new Dictionary<string, object?>
+    {
+        ["workItemName"] = name,
+        ["requestId"]    = Guid.NewGuid().ToString(),
+    }
+}
+
+// CLIENT side (dotnet-mcp-starter-client SamplingHandler) — the only place it's read
+SamplingHandler = async (request, progress, ct) =>
+{
+    var meta = (request!.Messages[0].Content[0] as TextContentBlock)?.Meta;
+    logger.LogInformation("sampling meta: {Meta}", meta);   // now YOU can trace/route on it
+    // ... call the LLM and return a CreateMessageResult ...
+};
+```
+
+### Rule of thumb
+
+| Situation | Set `Annotations`? | Set `Meta`? |
+|---|---|---|
+| Single-message sampling, off-the-shelf client (Claude Desktop/Code) | ❌ | ❌ |
+| Multiple messages, want context trimming / audience control | ✅ | ❌ |
+| You own both server **and** client, want tracing/routing/A-B data | maybe | ✅ |
+| You only need server-side logging | ❌ (use `ILogger`) | ❌ (use `ILogger`) |
+
+For `AutoDescribeWorkItem` today: one user message, off-the-shelf client → **skip both**. Reach for them only when you (a) add context messages, or (b) run a custom client that reads the extra data.
