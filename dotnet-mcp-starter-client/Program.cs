@@ -8,7 +8,11 @@
 //   dotnet run                          Interactive console (discover + REPL)
 //   dotnet run -- --check               CI mode: verify the server exposes the
 //                                       expected tools; exit 0 = pass, 1 = fail
-//   dotnet run -- --server <path>       Override the server project path
+//   dotnet run -- --server <path.dll>   Override the server assembly path
+//
+// The server is launched as a built assembly (`dotnet exec <server>.dll`), not
+// `dotnet run` — no build step, no MSBuild output polluting the stdio channel.
+// Build it first: dotnet build dotnet-mcp-starter/dotnet-mcp-starter.csproj
 //
 // Exit codes: 0 = success, 1 = verification failed, 2 = connection/startup error
 // ---------------------------------------------------------------------------
@@ -19,20 +23,24 @@ using ModelContextProtocol.Protocol;
 using System.Text.Json;
 
 #region Configuration
-
 var checkMode = args.Contains("--check");
-var serverProject = GetArgValue(args, "--server")
-    ?? Environment.GetEnvironmentVariable("PLANE_MCP_SERVER_PROJECT")
-    ?? FindServerProject();
-if (serverProject is null)
+var serverAssembly = GetArgValue(args, "--server")
+    ?? Environment.GetEnvironmentVariable("PLANE_MCP_SERVER_DLL")
+    ?? FindServerAssembly();
+if (serverAssembly is null)
 {
-    Console.Error.WriteLine("error: could not locate the server project. Pass --server <path-to-csproj> or set PLANE_MCP_SERVER_PROJECT.");
+    Console.Error.WriteLine($"error: could not locate {Server.AssemblyName}. Build the server first, then pass --server <path-to-dll> or set PLANE_MCP_SERVER_DLL.");
     return 2;
 }
-
+serverAssembly = Path.GetFullPath(serverAssembly); // the child process gets its own cwd
+if (!File.Exists(serverAssembly))
+{
+    Console.Error.WriteLine($"error: server assembly not found: {serverAssembly}");
+    return 2;
+}
 #endregion
 
-// The tools this client depends on. --check fails the build if any are missing.
+#region The tools this client depends on. --check fails the build if any are missing.
 string[] requiredTools =
 [
     "create_work_item",
@@ -41,39 +49,42 @@ string[] requiredTools =
     "bulk_create_work_items",
     "auto_describe_work_item",
 ];
+#endregion
 
 #region Logging
-
 using var loggerFactory = LoggerFactory.Create(b => b
     .AddConsole(o => o.LogToStandardErrorThreshold = LogLevel.Trace)
     .AddFilter("ModelContextProtocol", LogLevel.Warning) // hide SDK chatter from the console UI
     .SetMinimumLevel(checkMode ? LogLevel.Warning : LogLevel.Information));
 var log = loggerFactory.CreateLogger("PlaneMcpClient");
-
 #endregion
 
 #region Cancellation
-
 using var cts = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
-
 #endregion
 
 #region Connect to the server
-
 McpClient client;
 try
 {
-    log.LogInformation("Starting MCP server: dotnet run --project {Project}", serverProject);
+    log.LogInformation("Starting MCP server: dotnet exec {Assembly}", serverAssembly);
     using var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
-    connectTimeout.CancelAfter(TimeSpan.FromSeconds(60)); // first run may need a build
+    connectTimeout.CancelAfter(TimeSpan.FromSeconds(30));
 
     client = await McpClient.CreateAsync(
         new StdioClientTransport(new()
         {
             Name = "plane-mcp-server",
             Command = "dotnet",
-            Arguments = ["run", "--project", serverProject],
+            Arguments = ["exec", serverAssembly],
+            // The server reads appsettings.json from its content root (the process
+            // cwd), so run it from its own output folder.
+            WorkingDirectory = Path.GetDirectoryName(serverAssembly),
+            // The server logs to stderr only. Without this the messages are
+            // discarded, and a startup failure (e.g. missing PlaneApiKey) surfaces
+            // as a generic handshake error with no explanation.
+            StandardErrorLines = line => Console.Error.WriteLine($"[server] {line}")
         }),
         loggerFactory: loggerFactory,
         cancellationToken: connectTimeout.Token);
@@ -92,13 +103,11 @@ catch (Exception ex)
 await using (client)
 {
     // ---- Discovery -----------------------------------------------------------
-
     var tools = await client.ListToolsAsync(cancellationToken: cts.Token);
     var prompts = await client.ListPromptsAsync(cancellationToken: cts.Token);
     var resources = await client.ListResourcesAsync(cancellationToken: cts.Token);
 
     // ---- --check: CI gate ----------------------------------------------------
-
     if (checkMode)
     {
         var registered = tools.Select(t => t.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -120,7 +129,6 @@ await using (client)
     }
 
     // ---- Interactive console ---------------------------------------------------
-
     Console.WriteLine();
     Console.WriteLine($"Connected to {client.ServerInfo.Name} v{client.ServerInfo.Version}");
     Console.WriteLine($"  {tools.Count} tools, {resources.Count} resources, {prompts.Count} prompts");
@@ -237,11 +245,9 @@ await using (client)
     Console.WriteLine("Goodbye.");
     return 0;
 }
-
 #endregion
 
 # region Helpers
-
 static void PrintHelp()
 {
     Console.WriteLine("""
@@ -354,16 +360,34 @@ static string? GetArgValue(string[] args, string name)
     return value.StartsWith("--") ? null : value; // "--server --check" is a missing value, not a path
 }
 
-// Walks up from the current directory looking for the server project, so the
-// client works from the repo root, the client folder, or CI checkouts alike.
-static string? FindServerProject()
+// Walks up from the client's own location (and the current directory, for CI
+// checkouts) looking for a built server assembly, so the client works from the
+// repo root, the client folder, or its bin folder alike. Debug and Release are
+// both searched; whichever was built most recently wins.
+static string? FindServerAssembly()
 {
-    for (var dir = new DirectoryInfo(Environment.CurrentDirectory); dir is not null; dir = dir.Parent)
+    string[] roots = [AppContext.BaseDirectory, Environment.CurrentDirectory];
+
+    return roots
+        .SelectMany(EnumerateAncestors)
+        .SelectMany(dir => new[] { "Debug", "Release" }
+            .Select(cfg => Path.Combine(dir, Server.ProjectFolder, "bin", cfg, Server.TargetFramework, Server.AssemblyName)))
+        .Where(File.Exists)
+        .OrderByDescending(File.GetLastWriteTimeUtc)
+        .FirstOrDefault();
+
+    static IEnumerable<string> EnumerateAncestors(string start)
     {
-        var candidate = Path.Combine(dir.FullName, "dotnet-mcp-starter", "dotnet-mcp-starter.csproj");
-        if (File.Exists(candidate)) return candidate;
+        for (var dir = new DirectoryInfo(start); dir is not null; dir = dir.Parent)
+            yield return dir.FullName;
     }
-    return null;
 }
 
+// Where the stdio server's build output lives, relative to any repo directory.
+file static class Server
+{
+    public const string ProjectFolder = "dotnet-mcp-starter";
+    public const string TargetFramework = "net10.0";
+    public const string AssemblyName = "dotnet-mcp-starter.dll";
+}
 #endregion

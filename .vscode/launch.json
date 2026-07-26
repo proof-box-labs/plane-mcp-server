@@ -1,0 +1,32 @@
+{
+  // The client launches the *built* server assembly (dotnet exec <server>.dll), so
+  // the preLaunchTask builds the whole solution — a stale server build shows up as
+  // a missing-tool failure, not a build error.
+  //
+  // "console": "integratedTerminal" is required: the client's REPL uses
+  // Console.ReadLine(), which the internal debug console cannot service.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Client",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build",
+      "program": "${workspaceFolder}/dotnet-mcp-starter-client/bin/Debug/net10.0/dotnet-mcp-starter-client.dll",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "stopAtEntry": false
+    },
+    {
+      "name": "Client: --check",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build",
+      "program": "${workspaceFolder}/dotnet-mcp-starter-client/bin/Debug/net10.0/dotnet-mcp-starter-client.dll",
+      "args": ["--check"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "stopAtEntry": false
+    }
+  ]
+}
