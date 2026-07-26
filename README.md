@@ -340,6 +340,49 @@ Once connected, each MCP capability surfaces differently inside Claude Code:
 - **Prompts** become slash commands: `/mcp__plane-mcp-server__create_bug`.
 - **Sampling** (`AutoDescribeWorkItem`'s `SampleAsync`) is supported — Claude Code answers the server's `sampling/createMessage` request with its own model.
 
+### Restarting the server in Claude Code (after a code change)
+
+This repo's `.mcp.json` launches the server with **`dotnet exec`**, not `dotnet run`:
+
+```json
+{
+  "mcpServers": {
+    "plane-mcp-server": {
+      "command": "dotnet",
+      "args": ["exec", "dotnet-mcp-starter/bin/Release/net10.0/dotnet-mcp-starter.dll"]
+    }
+  }
+}
+```
+
+`dotnet exec <dll>` runs the **already-compiled** DLL as-is — it does **not** restore or recompile (that's the difference from `dotnet run`). Startup is fast, but the running server always reflects the **last Release build**, never your current source. So the loop after any change to `Plane.Core` (tools, resources, prompts, or their signatures) is:
+
+```bash
+# 1. Rebuild the Release DLL that .mcp.json points at
+dotnet build dotnet-mcp-starter/dotnet-mcp-starter.csproj -c Release
+
+# 2. Restart the server so Claude Code re-launches the fresh DLL
+```
+
+**Step 2 — how to restart inside Claude Code:** type `/mcp` in the prompt and reconnect `plane-mcp-server`.
+
+> ⚠️ **Reconnect ≠ recompile — and often ≠ true restart.** `/mcp` reconnecting may re-attach to the *same still-running process* (the old DLL). If tools still misbehave after a reconnect, the process didn't actually restart. Force a fresh launch by one of:
+> - **Reload the window / restart Claude Code** — spawns a new child process for the server.
+> - **Kill the running server process**, then let Claude Code relaunch it (run in PowerShell):
+>   ```powershell
+>   # find the dotnet process running the server DLL, then stop it
+>   Get-CimInstance Win32_Process -Filter "Name='dotnet.exe'" |
+>     Where-Object CommandLine -like '*dotnet-mcp-starter.dll*' |
+>     ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+>   ```
+
+**Two traps to remember:**
+
+1. **Forgetting step 1.** If you skip the rebuild, `exec` silently relaunches the *old* binary — your change appears to have no effect. Always rebuild Release first.
+2. **A locked DLL fails the build.** If the server is still running, the Release DLL is locked and `dotnet build` errors with `MSB3021 / MSB3027: file is locked by ".NET Host (<pid>)"` (`MSB3026` is only the intermediate retry warning). Stop that process first (see the kill command above), then rebuild.
+
+A signature change (adding/removing a tool, renaming a parameter, fixing a special-parameter type like `IProgress<ProgressNotificationValue>`) **requires** this rebuild-and-restart before Claude Code sees the corrected tool schema — a plain reconnect against the stale DLL will keep advertising the old schema.
+
 ---
 
 ## Register in Claude Desktop
