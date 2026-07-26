@@ -271,6 +271,31 @@ static void PrintHelp()
         """);
 }
 
+// Prints a tool result: errors to stderr, JSON pretty-printed, plain text as-is.
+static void PrintToolResult(CallToolResult result)
+{
+    var text = string.Join("\n", result.Content.OfType<TextContentBlock>().Select(c => c.Text));
+    if (result.IsError == true)
+        Console.Error.WriteLine($"error: {text}");
+    else
+        PrintJson(text);
+}
+
+// Pretty-prints JSON; falls back to raw text if the payload isn't JSON.
+static void PrintJson(string text)
+{
+    try
+    {
+        using var doc = JsonDocument.Parse(text);
+        Console.WriteLine(JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true }));
+    }
+    catch (JsonException)
+    {
+        Console.WriteLine(text);
+    }
+}
+
+# region MCP helpers
 // Reads a text resource and returns its combined text content.
 static async Task<string> ReadResourceText(McpClient client, string uri, CancellationToken ct)
 {
@@ -294,16 +319,6 @@ static async Task<string?> PromptForStateId(McpClient client, CancellationToken 
     if (state.Id is null)
         Console.Error.WriteLine($"error: unknown state '{stateName}'.");
     return state.Id;
-}
-
-// Prints a tool result: errors to stderr, JSON pretty-printed, plain text as-is.
-static void PrintToolResult(CallToolResult result)
-{
-    var text = string.Join("\n", result.Content.OfType<TextContentBlock>().Select(c => c.Text));
-    if (result.IsError == true)
-        Console.Error.WriteLine($"error: {text}");
-    else
-        PrintJson(text);
 }
 
 // Guided create: resolve the state ID from plane://states by name, then call the tool.
@@ -337,20 +352,7 @@ static async Task BulkCreateWorkItems(McpClient client, string names, Cancellati
         cancellationToken: ct);
     PrintToolResult(result);
 }
-
-// Pretty-prints JSON; falls back to raw text if the payload isn't JSON.
-static void PrintJson(string text)
-{
-    try
-    {
-        using var doc = JsonDocument.Parse(text);
-        Console.WriteLine(JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true }));
-    }
-    catch (JsonException)
-    {
-        Console.WriteLine(text);
-    }
-}
+#endregion
 
 static string? GetArgValue(string[] args, string name)
 {
