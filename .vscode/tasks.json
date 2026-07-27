@@ -16,6 +16,26 @@
         "isDefault": true
       },
       "problemMatcher": "$msCompile"
+    },
+    {
+      // Long-running: the inspector prints a localhost URL and keeps the terminal
+      // busy until you stop it. "shell" because npx resolves to npx.cmd on Windows.
+      //
+      // Runs the *built* assembly via "dotnet exec", not "dotnet run": run emits
+      // build/restore chatter on stdout, which is the stdio server's JSON-RPC
+      // channel — the inspector sees that as a protocol error. dependsOn "build"
+      // keeps the dll fresh, same reason launch.json uses preLaunchTask.
+      "label": "inspector",
+      "type": "shell",
+      "command": "npx @modelcontextprotocol/inspector dotnet exec \"${workspaceFolder}/dotnet-mcp-starter/bin/Debug/net10.0/dotnet-mcp-starter.dll\"",
+      "dependsOn": "build",
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      },
+      "problemMatcher": []
     }
   ]
 }
