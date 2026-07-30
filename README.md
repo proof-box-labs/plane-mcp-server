@@ -19,10 +19,12 @@ Once registered, you can tell Claude things like:
 - [Register in VS Code](#register-in-vs-code)
 - [Register in Claude Code](#register-in-claude-code)
 - [Register in Claude Desktop](#register-in-claude-desktop)
-- [Use from Semantic Kernel](#use-from-semantic-kernel)
 - [Logging](#logging)
 - [How It Works](#how-it-works)
 - [MCP Server Builder API](#mcp-server-builder-api)
+- [Tools vs. Resources Across Clients](#tools-vs-resources-across-clients)
+- [MCP Sampling: Text, Annotations, and Meta](#mcp-sampling-text-annotations-and-meta)
+- [Configuration Sources and Environment Variables](#configuration-sources-and-environment-variables)
 
 ---
 
@@ -1748,7 +1750,7 @@ builder.Services
 
 ---
 
-## Note: Tools vs. Resources across clients
+## Tools vs. Resources Across Clients
 
 State IDs are exposed as the `plane://states` **resource**, not a tool. How an agent reaches that resource depends on the **client**, not the model's intelligence:
 
@@ -1759,7 +1761,7 @@ For client-agnostic access, expose state lookup as a **tool** (e.g. `list_states
 
 ---
 
-## Appendix: MCP sampling — `Text`, `Annotations`, and `Meta`
+## MCP Sampling: `Text`, `Annotations`, and `Meta`
 
 Sampling is the server asking the **client's** LLM to generate something (`AutoDescribeWorkItem` uses it via `McpServer.SampleAsync`). Each message you send or receive is built from **content blocks** (`TextContentBlock`, `ImageContentBlock`, …). Every content block carries three fields worth understanding:
 
@@ -1855,3 +1857,115 @@ SamplingHandler = async (request, progress, ct) =>
 | You only need server-side logging | ❌ (use `ILogger`) | ❌ (use `ILogger`) |
 
 For `AutoDescribeWorkItem` today: one user message, off-the-shelf client → **skip both**. Reach for them only when you (a) add context messages, or (b) run a custom client that reads the extra data.
+
+---
+
+## Configuration Sources and Environment Variables
+
+The server reads four values — `PlaneApiKey`, `BaseUrl`, `Workspace`, `ProjectId` — from three layered sources. This section covers which layer wins, what survives NuGet packaging, and where environment variables actually live on Windows.
+
+### The client never sees the API key
+
+A common misconception. Only the **server process** reads `PlaneApiKey`; it uses it to set the `X-API-Key` header when calling Plane's REST API. The MCP client (Claude Code, Claude Desktop, Inspector) speaks JSON-RPC to the server and has no idea Plane exists.
+
+| Transport | Who holds the Plane key | How the client authenticates |
+|---|---|---|
+| stdio | the server, which the client launches as a child process | n/a — same machine, same user |
+| HTTP | the server, wherever it's deployed | `X-MCP-Key` header against *your* server |
+
+For HTTP that separation is the point: one shared Plane key server-side, per-client access keys in front of it.
+
+### Precedence — last provider wins
+
+`dotnet-mcp-starter/Program.cs` builds the chain explicitly:
+
+```csharp
+builder.Configuration
+    .SetBasePath(AppContext.BaseDirectory)
+    .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
+    .AddUserSecrets<Program>()
+    .AddEnvironmentVariables();       // ← registered last, so it wins
+```
+
+```
+appsettings.json  →  user secrets  →  environment variables
+   (checked in)       (your box)         (highest priority)
+```
+
+Overriding is **per key**, not all-or-nothing: setting a `Workspace` env var overrides only `Workspace` and leaves `BaseUrl` coming from the JSON.
+
+Env var names must match the config keys exactly — `PlaneApiKey`, not `PLANE_API_KEY` — because `AddEnvironmentVariables()` is registered with no prefix.
+
+| Value | Belongs in | Why |
+|---|---|---|
+| `BaseUrl`, `Workspace`, `ProjectId` | `appsettings.json` | not secret, safe to commit |
+| `PlaneApiKey` | user secrets (local dev) | secret, must never be committed |
+| `PlaneApiKey` | environment variable (prod/container/shipped package) | secret stores don't exist there |
+
+### `appsettings.json` is found next to the DLL, not in your working directory
+
+`SetBasePath(AppContext.BaseDirectory)` anchors config to the **install/output directory**. A consumer who drops their own `appsettings.json` into the folder they run from will find it silently ignored — the server still reads the one shipped beside the assembly.
+
+This is why environment variables are the only layer an end user practically controls. It also means you don't need to declare overridable values in `.mcp.json`: `AddEnvironmentVariables()` reads the whole process environment, so a variable set in the user's shell overrides `appsettings.json` whether or not any config file mentions it.
+
+### What survives `dotnet pack`
+
+Packing the stdio host as a .NET tool (`PackAsTool`), both lower layers travel with the package — which is usually **not** what you want:
+
+- **`appsettings.json` ships inside the package** at `tools/net10.0/any/appsettings.json`, because `CopyToOutputDirectory=PreserveNewest` puts it in the publish output. Your `Workspace` and `ProjectId` go out to every consumer.
+- **User secrets appear to work — but only for you.** The `UserSecretsId` GUID is compiled into the assembly as `UserSecretsIdAttribute`, so `AddUserSecrets<Program>()` still resolves `%APPDATA%\Microsoft\UserSecrets\<guid>\secrets.json` at runtime. Claude Desktop runs the tool as *you*, so it finds your key. Anyone else has no such file, and startup throws `InvalidOperationException`.
+
+User secrets are a dev-machine mechanism; they were never meant to travel in a package. Before publishing:
+
+1. Trim `appsettings.json` to genuinely universal defaults — keep `BaseUrl`, drop `Workspace`/`ProjectId`.
+2. Document `PlaneApiKey`, `Workspace`, and `ProjectId` as required environment variables. The existing null-coalescing throws already give a clear per-value error message.
+
+### Supplying values from `.mcp.json`
+
+`.mcp.json` is **tracked in git**, so never put a literal key in it. Claude Code expands `${VAR}` (and `${VAR:-default}`) at launch:
+
+```json
+{
+  "mcpServers": {
+    "plane-mcp-server": {
+      "command": "dotnet",
+      "args": ["exec", "dotnet-mcp-starter/bin/Release/net10.0/dotnet-mcp-starter.dll"],
+      "env": {
+        "PlaneApiKey": "${PLANE_API_KEY}"
+      }
+    }
+  }
+}
+```
+
+The placeholder is a *lookup instruction*, not a value — Claude Code substitutes the `PLANE_API_KEY` environment variable when it spawns the server. Omitting the `env` block entirely is also fine for solo local use: the server falls back to user secrets.
+
+Don't restate `BaseUrl`/`Workspace`/`ProjectId` here. They'd duplicate `appsettings.json` in a second tracked file with nothing keeping the two in sync, and per the note above they're already overridable from the shell.
+
+> Your editor may warn `Variable PLANE_API_KEY not found, did you mean ${fileExtname}?` — that's VS Code applying its own task-variable schema. Claude Code performs this expansion itself; the warning is spurious.
+
+### Setting and inspecting Windows environment variables
+
+Store the key once, per user account, outside the repo:
+
+```powershell
+[Environment]::SetEnvironmentVariable('PLANE_API_KEY','<your-key>','User')
+```
+
+`'User'` persists it to `HKCU:\Environment` — it survives reboots, applies to every new terminal, and lives nowhere near your project folder. GUI equivalent: Win+R → `rundll32 sysdm.cpl,EditEnvironmentVariables`.
+
+To read them back:
+
+```powershell
+[Environment]::GetEnvironmentVariable('PLANE_API_KEY','User')   # persisted value
+[Environment]::GetEnvironmentVariables('User')                  # all persisted user vars
+$env:PLANE_API_KEY                                              # what THIS process inherited
+```
+
+The last one is the gotcha: `$env:` is a snapshot taken when the process started. After setting a variable, an already-open terminal still shows nothing, and **Claude Code must be restarted** — it inherits its environment at launch and passes it to the server it spawns.
+
+### HTTP host differs
+
+`dotnet-mcp-starter-http/Program.cs` doesn't call `SetBasePath` or rebuild the source list, so it uses the default `WebApplicationBuilder` chain: `appsettings.json` → `appsettings.{Environment}.json` → user secrets (**Development only**) → environment variables → command line.
+
+Precedence ordering is the same (env still wins), but file resolution is relative to content root rather than `AppContext.BaseDirectory`, and **user secrets don't load outside Development**. In a container, environment variables are the only viable source.
