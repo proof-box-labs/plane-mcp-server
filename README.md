@@ -351,7 +351,13 @@ This repo's `.mcp.json` launches the server with **`dotnet exec`**, not `dotnet 
   "mcpServers": {
     "plane-mcp-server": {
       "command": "dotnet",
-      "args": ["exec", "dotnet-mcp-starter/bin/Release/net10.0/dotnet-mcp-starter.dll"]
+      "args": ["exec", "dotnet-mcp-starter/bin/Release/net10.0/dotnet-mcp-starter.dll"],
+      "env": {
+        "BaseUrl": "https://api.plane.so/",
+        "Workspace": "your-workspace-slug",
+        "ProjectId": "your-project-id",
+        "PlaneApiKey": "${PLANE_API_KEY}"
+      }
     }
   }
 }
@@ -384,6 +390,35 @@ dotnet build dotnet-mcp-starter/dotnet-mcp-starter.csproj -c Release
 2. **A locked DLL fails the build.** If the server is still running, the Release DLL is locked and `dotnet build` errors with `MSB3021 / MSB3027: file is locked by ".NET Host (<pid>)"` (`MSB3026` is only the intermediate retry warning). Stop that process first (see the kill command above), then rebuild.
 
 A signature change (adding/removing a tool, renaming a parameter, fixing a special-parameter type like `IProgress<ProgressNotificationValue>`) **requires** this rebuild-and-restart before Claude Code sees the corrected tool schema — a plain reconnect against the stale DLL will keep advertising the old schema.
+
+### Restarting after a *config* change (not a code change)
+
+Editing `.mcp.json`, or changing an environment variable it references, needs a different remedy — no rebuild, but a **stronger restart**. `/mcp` reconnect is not enough:
+
+| What changed | What's needed | Why |
+|---|---|---|
+| C# source | rebuild Release, then reconnect or relaunch | `dotnet exec` never recompiles |
+| `.mcp.json` contents | restart Claude Code | the file is read at session startup |
+| `PLANE_API_KEY` value | **fully quit and reopen** Claude Code / VS Code | a process inherits its environment at launch and can never see a later change |
+
+The third row is the one that costs people time. `[Environment]::SetEnvironmentVariable(...,'User')` writes to `HKCU:\Environment`, but every already-running process — including your terminal and Claude Code — keeps the environment block it was handed at spawn time. Reconnecting the server doesn't help, because Claude Code is passing along its own stale copy. Only a full relaunch picks up the new value.
+
+Verify what Claude Code currently resolves, from outside a session:
+
+```bash
+claude mcp list                        # connection status + missing-variable warnings
+claude mcp get plane-mcp-server        # the resolved command, args, and env for one server
+```
+
+**Unset variables fail quietly.** If `PLANE_API_KEY` has no value and no `:-default` fallback, Claude Code does *not* refuse to start the server. It loads the config, prints a missing-variable warning in `claude mcp list`, and passes the **literal text `${PLANE_API_KEY}`** through as the value. Because the `env` block outranks user secrets, the server then starts happily with a nonsense key and every Plane call comes back `401`. A tool that fails with an auth error rather than a startup error is the signature of this — check `claude mcp list` before debugging the C#.
+
+So the full sequence after setting the key for the first time:
+
+```powershell
+.\scripts\setup-env.ps1     # sets PLANE_API_KEY at User scope
+# quit VS Code / Claude Code completely — not just reload the window
+claude mcp list             # confirm no missing-variable warning
+```
 
 ---
 
@@ -1882,8 +1917,8 @@ For HTTP that separation is the point: one shared Plane key server-side, per-cli
 ```csharp
 builder.Configuration
     .SetBasePath(AppContext.BaseDirectory)
-    .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
-    .AddUserSecrets<Program>()
+    .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
+    .AddUserSecrets<Program>(optional: true)
     .AddEnvironmentVariables();       // ← registered last, so it wins
 ```
 
@@ -1892,21 +1927,23 @@ appsettings.json  →  user secrets  →  environment variables
    (checked in)       (your box)         (highest priority)
 ```
 
+Both file layers are `optional: true` **by design**. That is what makes the server shareable: a teammate who has neither `appsettings.json` nor a user-secrets store can supply all four values from their MCP client's `env` block alone. With `optional: false` the host throws `FileNotFoundException` at startup before the per-value validation ever runs.
+
 Overriding is **per key**, not all-or-nothing: setting a `Workspace` env var overrides only `Workspace` and leaves `BaseUrl` coming from the JSON.
 
 Env var names must match the config keys exactly — `PlaneApiKey`, not `PLANE_API_KEY` — because `AddEnvironmentVariables()` is registered with no prefix.
 
 | Value | Belongs in | Why |
 |---|---|---|
-| `BaseUrl`, `Workspace`, `ProjectId` | `appsettings.json` | not secret, safe to commit |
-| `PlaneApiKey` | user secrets (local dev) | secret, must never be committed |
-| `PlaneApiKey` | environment variable (prod/container/shipped package) | secret stores don't exist there |
+| `BaseUrl`, `Workspace`, `ProjectId` | `appsettings.json`, or the `env` block of a shared `.mcp.json` | not secret, safe to commit |
+| `PlaneApiKey` | user secrets (solo local dev) | secret, must never be committed |
+| `PlaneApiKey` | environment variable (shared config, prod, container, shipped package) | secret stores are per-machine and don't travel |
 
 ### `appsettings.json` is found next to the DLL, not in your working directory
 
 `SetBasePath(AppContext.BaseDirectory)` anchors config to the **install/output directory**. A consumer who drops their own `appsettings.json` into the folder they run from will find it silently ignored — the server still reads the one shipped beside the assembly.
 
-This is why environment variables are the only layer an end user practically controls. It also means you don't need to declare overridable values in `.mcp.json`: `AddEnvironmentVariables()` reads the whole process environment, so a variable set in the user's shell overrides `appsettings.json` whether or not any config file mentions it.
+This is why environment variables are the only layer an end user practically controls, and why a shared setup puts everything in the client's `env` block. `AddEnvironmentVariables()` reads the whole process environment, so a variable set in the user's shell — or injected by the MCP client — overrides `appsettings.json` whether or not any config file mentions it.
 
 ### What survives `dotnet pack`
 
@@ -1920,9 +1957,9 @@ User secrets are a dev-machine mechanism; they were never meant to travel in a p
 1. Trim `appsettings.json` to genuinely universal defaults — keep `BaseUrl`, drop `Workspace`/`ProjectId`.
 2. Document `PlaneApiKey`, `Workspace`, and `ProjectId` as required environment variables. The existing null-coalescing throws already give a clear per-value error message.
 
-### Supplying values from `.mcp.json`
+### Supplying values from `.mcp.json` (Claude Code)
 
-`.mcp.json` is **tracked in git**, so never put a literal key in it. Claude Code expands `${VAR}` (and `${VAR:-default}`) at launch:
+To hand this server to a teammate, every value has to come from the MCP client config itself — no `appsettings.json`, no user-secrets store on their machine. `.mcp.json` is **tracked in git**, so the three non-secret values go in literally and the key goes in as a reference:
 
 ```json
 {
@@ -1931,6 +1968,9 @@ User secrets are a dev-machine mechanism; they were never meant to travel in a p
       "command": "dotnet",
       "args": ["exec", "dotnet-mcp-starter/bin/Release/net10.0/dotnet-mcp-starter.dll"],
       "env": {
+        "BaseUrl": "https://api.plane.so/",
+        "Workspace": "your-workspace-slug",
+        "ProjectId": "your-project-id",
         "PlaneApiKey": "${PLANE_API_KEY}"
       }
     }
@@ -1938,11 +1978,85 @@ User secrets are a dev-machine mechanism; they were never meant to travel in a p
 }
 ```
 
-The placeholder is a *lookup instruction*, not a value — Claude Code substitutes the `PLANE_API_KEY` environment variable when it spawns the server. Omitting the `env` block entirely is also fine for solo local use: the server falls back to user secrets.
+`${PLANE_API_KEY}` is a *lookup instruction*, not a value. Claude Code expands `${VAR}` (and `${VAR:-default}`) from the OS environment when it spawns the server — this is Claude Code's own syntax, not shell and not .NET. The server just sees an env var named `PlaneApiKey`.
 
-Don't restate `BaseUrl`/`Workspace`/`ProjectId` here. They'd duplicate `appsettings.json` in a second tracked file with nothing keeping the two in sync, and per the note above they're already overridable from the shell.
+Note the two different names in play. The **config key** is `PlaneApiKey`, matching what `Program.cs` reads. The **OS variable** it's sourced from is `PLANE_API_KEY`, a conventional shell-style name that exists only for the expansion. Renaming one does not rename the other.
 
-> Your editor may warn `Variable PLANE_API_KEY not found, did you mean ${fileExtname}?` — that's VS Code applying its own task-variable schema. Claude Code performs this expansion itself; the warning is spurious.
+> Your editor may warn `Variable PLANE_API_KEY not found, did you mean ${fileExtname}?` — that's VS Code applying its own task-variable schema to a file it doesn't own. Claude Code performs this expansion itself, so the syntax complaint is spurious; the *missing variable* part, though, is worth checking.
+
+Once an `env` block sets `PlaneApiKey`, it **outranks user secrets** — env vars are the last provider — so the fallback to your local secret store is gone.
+
+Be aware of how an unset variable behaves: Claude Code does **not** refuse to launch. It loads the config, warns about the missing variable in `claude mcp list`, and passes the literal string `${PLANE_API_KEY}` as the value. The server starts, sends that garbage as its `X-API-Key`, and every Plane call returns `401`. See [Restarting after a config change](#restarting-after-a-config-change-not-a-code-change). Omit the `PlaneApiKey` line entirely if you'd rather keep the user-secrets fallback for solo use.
+
+### Supplying values from `.vscode/mcp.json` (VS Code)
+
+VS Code uses a different file, a different schema, and a different variable syntax. It has no `${VAR}` OS-environment expansion; instead it can **prompt once and cache the answer per workspace** via `inputs`:
+
+```json
+{
+  "servers": {
+    "plane-mcp-server": {
+      "type": "stdio",
+      "command": "dotnet",
+      "args": [
+        "exec",
+        "${workspaceFolder}/dotnet-mcp-starter/bin/Release/net10.0/dotnet-mcp-starter.dll"
+      ],
+      "env": {
+        "BaseUrl": "https://api.plane.so/",
+        "Workspace": "your-workspace-slug",
+        "ProjectId": "your-project-id",
+        "PlaneApiKey": "${input:planeApiKey}"
+      }
+    }
+  },
+  "inputs": [
+    {
+      "id": "planeApiKey",
+      "type": "promptString",
+      "description": "Plane API Key",
+      "password": true
+    }
+  ]
+}
+```
+
+| | Claude Code `.mcp.json` | VS Code `.vscode/mcp.json` |
+|---|---|---|
+| Server list key | `mcpServers` | `servers` |
+| Secret source | `${PLANE_API_KEY}` from OS env | `${input:…}` prompt, cached per workspace |
+| Path variables | none — relative to cwd | `${workspaceFolder}` |
+| Needs the bootstrap script | yes | no |
+
+`${workspaceFolder}` matters: a bare relative path only resolves when VS Code happens to launch from the repo root. If you'd rather both clients read the same source, swap the VS Code entry to `${env:PLANE_API_KEY}` and drop the `inputs` array.
+
+### Bootstrapping the variable — `.env.local` and `scripts/setup-env.ps1`
+
+Since Claude Code only *reads* `PLANE_API_KEY`, something has to set it first. `scripts/setup-env.ps1` does that from a gitignored `.env.local` at the repo root:
+
+```
+PLANE_API_KEY=<your-key>
+```
+
+```powershell
+.\scripts\setup-env.ps1
+```
+
+The script is idempotent — if the variable already exists at User scope it prints a message and exits, so it's safe to re-run. Otherwise it reads `.env.local`, persists the value at User scope, and sets it in the current shell. **Restart VS Code afterwards** so Claude Code inherits it.
+
+Execution policy: `RemoteSigned` (the Windows default) runs unsigned *local* scripts fine, so no flags are needed after a `git clone`. A repo obtained as a downloaded ZIP carries mark-of-the-web and will be blocked — use `powershell -ExecutionPolicy Bypass -File .\scripts\setup-env.ps1`.
+
+`.gitignore` covers `.env.local`; verify with `git check-ignore -v .env.local` before your first commit. Note that `.env.local` is read **only by this script** — the server never looks for it, and there is no `DotNetEnv`-style loader in `Program.cs`.
+
+### Teammate setup, end to end
+
+1. `git clone` and `dotnet build -c Release`
+2. Create `.env.local` with `PLANE_API_KEY=<their-key>`
+3. Run `.\scripts\setup-env.ps1`
+4. Restart VS Code
+5. Edit `Workspace` / `ProjectId` in `.mcp.json` to their own Plane project
+
+Step 5 is the one people miss — those values are committed, so a clone points at *your* workspace until changed. Nothing else is required: no `dotnet user-secrets set`, no `appsettings.json`.
 
 ### Setting and inspecting Windows environment variables
 

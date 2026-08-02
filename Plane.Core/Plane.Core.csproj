@@ -5,6 +5,8 @@
     <RootNamespace>Plane.Core</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- Ships inside the PlaneMcpServer tool package; never packed on its own. -->
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>

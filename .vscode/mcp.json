@@ -3,7 +3,24 @@
     "plane-mcp-server": {
       "type": "stdio",
       "command": "dotnet",
-      "args": ["exec", "dotnet-mcp-starter/bin/Release/net10.0/dotnet-mcp-starter.dll"]
+      "args": [
+        "exec",
+        "${workspaceFolder}/dotnet-mcp-starter/bin/Release/net10.0/dotnet-mcp-starter.dll"
+      ],
+      "env": {
+        "BaseUrl": "https://api.plane.so/",
+        "Workspace": "proof-box-workspace",
+        "ProjectId": "95d2239e-5e3d-496e-a16f-25063d98f6d1",
+        "PlaneApiKey": "${input:planeApiKey}"
+      }
     }
-  }
+  },
+  "inputs": [
+    {
+      "id": "planeApiKey",
+      "type": "promptString",
+      "description": "Plane API Key",
+      "password": true
+    }
+  ]
 }

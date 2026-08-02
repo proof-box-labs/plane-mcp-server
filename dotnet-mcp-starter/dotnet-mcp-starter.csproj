@@ -9,6 +9,25 @@
     <UserSecretsId>ef184cbe-4005-4849-bae5-e3c1718082c3</UserSecretsId>
   </PropertyGroup>
 
+  <!-- Packaged as a .NET global tool: `dotnet tool install -g PlaneMcpServer`
+       installs a `plane-mcp` command that MCP clients invoke directly. -->
+  <PropertyGroup>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>plane-mcp</ToolCommandName>
+    <PackageId>PlaneMcpServer</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>proof-box</Authors>
+    <Description>MCP server exposing Plane (plane.so) work-item operations as tools, resources, and prompts over stdio.</Description>
+    <PackageTags>mcp;plane;model-context-protocol;claude</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- A consumer may only have a newer runtime installed; don't fail on that. -->
+    <RollForward>LatestMajor</RollForward>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.9" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.9" />
