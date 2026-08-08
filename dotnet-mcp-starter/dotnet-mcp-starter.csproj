@@ -12,11 +12,12 @@
   <!-- Packaged as a .NET global tool: `dotnet tool install -g PlaneMcpServer`
        installs a `plane-mcp` command that MCP clients invoke directly. -->
   <PropertyGroup>
+    <IsPackable>true</IsPackable>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>plane-mcp</ToolCommandName>
     <PackageId>PlaneMcpServer</PackageId>
     <Version>0.1.0</Version>
-    <Authors>proof-box</Authors>
+    <Authors>Md Arefin</Authors>
     <Description>MCP server exposing Plane (plane.so) work-item operations as tools, resources, and prompts over stdio.</Description>
     <PackageTags>mcp;plane;model-context-protocol;claude</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>

@@ -368,3 +368,5 @@ CLAUDE.md
 
 # Local secret source for scripts/setup-env.ps1 - never commit
 .env.local
+
+packages/
