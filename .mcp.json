@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "plane-mcp-server": {
-      "command": "dotnet",
-      "args": ["exec", "dotnet-mcp-starter/bin/Release/net10.0/dotnet-mcp-starter.dll"],
+      "command": "plane-mcp",
+      "args": [],
       "env": {
         "BaseUrl": "https://api.plane.so/",
         "Workspace": "proof-box-workspace",
