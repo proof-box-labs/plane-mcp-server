@@ -20,9 +20,7 @@
     <Description>MCP server exposing Plane (plane.so) work-item operations as tools, resources, and prompts over stdio.</Description>
     <PackageTags>mcp;plane;model-context-protocol;claude</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <!-- A consumer may only have a newer runtime installed; don't fail on that. -->
     <RollForward>LatestMajor</RollForward>
-    <!-- Always emit the .nupkg inside this project, never at the repo root. Gitignored. -->
     <PackageOutputPath>$(MSBuildProjectDirectory)\artifacts</PackageOutputPath>
   </PropertyGroup>
 

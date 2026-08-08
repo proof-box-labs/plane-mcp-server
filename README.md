@@ -379,11 +379,17 @@ dotnet build dotnet-mcp-starter/dotnet-mcp-starter.csproj -c Release
 > - **Kill the running server process**, then let Claude Code relaunch it (run in PowerShell):
 >   ```powershell
 >   # find the dotnet process running the server DLL, then stop it
->   Get-CimInstance Win32_Process -Filter "Name='dotnet.exe'" |
->     Where-Object CommandLine -like '*dotnet-mcp-starter.dll*' |
->     ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
->   ```
+>   Get-CimInstance Win32_Process | 
+    Where-Object { $_.CommandLine -like '*.dll*' -or $_.Name -eq 'dotnet.exe' } | 
+    Select-Object ProcessId, Name, CommandLine | 
+    Format-Table -AutoSize
 
+    Stop-Process -Id 24260 -Force
+
+    $env:PLANE_API_KEY = (Get-ItemPropertyValue -Path 'HKCU:\Environment' -Name 'PLANE_API_KEY')
+claude
+
+    
 **Two traps to remember:**
 
 1. **Forgetting step 1.** If you skip the rebuild, `exec` silently relaunches the *old* binary — your change appears to have no effect. Always rebuild Release first.
