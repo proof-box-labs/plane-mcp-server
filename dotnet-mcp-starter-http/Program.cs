@@ -20,7 +20,9 @@ builder.Services.AddSingleton<PlaneApiService>();
 builder.Services
         .AddMcpServer()
         .WithHttpTransport()
-        .WithToolsFromAssembly();
+        .WithToolsFromAssembly(typeof(PlaneTools).Assembly)
+        .WithPromptsFromAssembly(typeof(PlanePrompts).Assembly)
+        .WithResourcesFromAssembly(typeof(PlaneResources).Assembly);
 
 var app = builder.Build();
 
@@ -28,7 +30,9 @@ var app = builder.Build();
 app.Use(async (ctx, next) => {
     var key = builder.Configuration["McpAccessKey"];
     if (!string.IsNullOrEmpty(key) && ctx.Request.Headers["X-MCP-Key"] != key)
-    { ctx.Response.StatusCode = 401; return; }
+    { 
+        ctx.Response.StatusCode = 401; return; 
+    }
     await next();
 });
 
