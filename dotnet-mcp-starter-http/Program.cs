@@ -14,6 +14,16 @@ var planeOptions = new PlaneOptions
         ?? throw new InvalidOperationException("ProjectId is not configured."),
 };
 
+
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy =>
+    {
+        policy.AllowAnyOrigin()
+              .AllowAnyHeader()
+              .AllowAnyMethod();
+    });
+});
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton(planeOptions);
 builder.Services.AddSingleton<PlaneApiService>();
@@ -26,13 +36,25 @@ builder.Services
 
 var app = builder.Build();
 
+app.UseCors();
+
 // Auth — checked before every request
-app.Use(async (ctx, next) => {
+app.Use(async (ctx, next) =>
+{
+    // Skip auth for OPTIONS preflight and health check
+    if (HttpMethods.IsOptions(ctx.Request.Method) || ctx.Request.Path == "/health")
+    {
+        await next();
+        return;
+    }
+
     var key = builder.Configuration["McpAccessKey"];
     if (!string.IsNullOrEmpty(key) && ctx.Request.Headers["X-MCP-Key"] != key)
-    { 
-        ctx.Response.StatusCode = 401; return; 
+    {
+        ctx.Response.StatusCode = 401;
+        return;
     }
+
     await next();
 });
 
