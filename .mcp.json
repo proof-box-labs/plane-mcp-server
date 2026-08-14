@@ -1,13 +1,9 @@
 {
   "mcpServers": {
     "plane-mcp-server": {
-      "command": "plane-mcp",
-      "args": [],
-      "env": {
-        "BaseUrl": "https://api.plane.so/",
-        "Workspace": "proof-box-workspace",
-        "ProjectId": "95d2239e-5e3d-496e-a16f-25063d98f6d1",
-        "PlaneApiKey": "${PLANE_API_KEY}"
+      "url": "https://<fqdn>.azurecontainerapps.io/mcp/sse",
+      "headers": {
+        "X-MCP-Key": "${MCP_ACCESS_KEY}"
       }
     }
   },
@@ -26,12 +22,22 @@
       }
     },
     "plane-mcp-server-2": {
+      "command": "plane-mcp",
+      "args": [],
+      "env": {
+        "BaseUrl": "https://api.plane.so/",
+        "Workspace": "proof-box-workspace",
+        "ProjectId": "95d2239e-5e3d-496e-a16f-25063d98f6d1",
+        "PlaneApiKey": "${PLANE_API_KEY}"
+      }
+    },
+    "plane-mcp-server-3": {
       "url": "http://localhost:8080/mcp/sse",
       "headers": {
         "X-MCP-Key": "${MCP_ACCESS_KEY}"
       }
     },
-    "plane-mcp-server-3": {
+    "plane-mcp-server-4": {
       "url": "https://<fqdn>.azurecontainerapps.io/mcp/sse",
       "headers": {
         "X-MCP-Key": "${MCP_ACCESS_KEY}"

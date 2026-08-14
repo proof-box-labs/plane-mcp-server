@@ -30,7 +30,7 @@ Once registered, you can tell Claude things like:
 - [5. Sharing \& Deployment](#5-sharing--deployment)
   - [5.1 Publishing as a .NET Global Tool (Azure Artifacts)](#51-publishing-as-a-net-global-tool-azure-artifacts)
   - [5.2 Running Locally via Docker (HTTP Host)](#52-running-locally-via-docker-http-host)
-  - [5.3 Azure Web App Deployment](#53-azure-web-app-deployment)
+  - [5.3 Azure Container App Deployment (Production HTTP/SSE)](#53-azure-container-app-deployment-production-httpsse)
 - [6. Advanced Protocol Features (Deep Dive Reference)](#6-advanced-protocol-features-deep-dive-reference)
   - [6.1 Targeted Registration](#61-targeted-registration)
   - [6.2 Low-level Protocol Handlers](#62-low-level-protocol-handlers)
@@ -329,14 +329,31 @@ This repo's `.mcp.json` launches the server with **`dotnet exec`**, not `dotnet 
 2. Restart the server in Claude Code: type `/mcp` in the prompt and reconnect `plane-mcp-server`.
 
 > [!WARNING]
-> **Reconnect !== true restart.** If `/mcp` reconnecting re-attaches to the same still-running process, force a fresh launch by killing the running server process (PowerShell):
+> **Reconnect !== true restart.** If `/mcp` reconnecting re-attaches to the same still-running process, force a fresh launch by killing the running server process:
+> 
+> **Windows (PowerShell):**
 > ```powershell
-> # Find and stop the dotnet process running the server DLL
+> # 1. Find the specific MCP server processes securely (DLL, global tool, or EXE)
 > Get-CimInstance Win32_Process | 
->     Where-Object { $_.CommandLine -like '*.dll*' -or $_.Name -eq 'dotnet.exe' } | 
+>     Where-Object { $_.CommandLine -like '*dotnet-mcp-starter*' -or $_.CommandLine -like '*plane-mcp*' } | 
 >     Select-Object ProcessId, Name, CommandLine
 > 
+> # 2. Stop the specific process using its ProcessId
 > Stop-Process -Id <PID> -Force
+> 
+> # Alternatively, stop all matching server processes automatically in one command:
+> Get-CimInstance Win32_Process | 
+>     Where-Object { $_.CommandLine -like '*dotnet-mcp-starter*' -or $_.CommandLine -like '*plane-mcp*' } | 
+>     ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+> ```
+> 
+> **macOS / Linux (Bash):**
+> ```bash
+> # 1. Find the running process PID:
+> ps aux | grep -E 'dotnet-mcp-starter|plane-mcp'
+> 
+> # 2. Kill all matching processes directly:
+> pkill -f 'dotnet-mcp-starter|plane-mcp'
 > ```
 
 #### Restarting after a *config* change (not a code change)
@@ -510,7 +527,7 @@ All components use `Microsoft.Extensions.Logging` (the same API as any .NET app)
 
 ## 5. Sharing & Deployment
 
-This section walks through how to distribute and deploy your .NET MCP server, either by publishing it as a global tool to Azure Artifacts or by deploying the HTTP host to Azure App Service.
+This section walks through how to distribute and deploy your .NET MCP server, either by publishing it as a global tool to Azure Artifacts or by deploying the HTTP host to Azure Container Apps.
 
 ### 5.1 Publishing as a .NET Global Tool (Azure Artifacts)
 
