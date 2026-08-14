@@ -10,5 +10,32 @@
         "PlaneApiKey": "${PLANE_API_KEY}"
       }
     }
+  },
+  "inactiveMcpServers": {
+    "plane-mcp-server-1": {
+      "command": "dotnet",
+      "args": [
+        "exec",
+        "dotnet-mcp-starter/bin/Release/net10.0/dotnet-mcp-starter.dll"
+      ],
+      "env": {
+        "BaseUrl": "https://api.plane.so/",
+        "Workspace": "proof-box-workspace",
+        "ProjectId": "95d2239e-5e3d-496e-a16f-25063d98f6d1",
+        "PlaneApiKey": "${PLANE_API_KEY}"
+      }
+    },
+    "plane-mcp-server-2": {
+      "url": "http://localhost:8080/mcp/sse",
+      "headers": {
+        "X-MCP-Key": "${MCP_ACCESS_KEY}"
+      }
+    },
+    "plane-mcp-server-3": {
+      "url": "https://<fqdn>.azurecontainerapps.io/mcp/sse",
+      "headers": {
+        "X-MCP-Key": "${MCP_ACCESS_KEY}"
+      }
+    }
   }
 }

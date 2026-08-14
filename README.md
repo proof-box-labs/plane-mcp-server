@@ -8,37 +8,68 @@ Once registered, you can tell Claude things like:
 
 ---
 
-## Table of Contents
+## 📌 Table of Contents
 
-- [Prerequisites](#prerequisites)
-- [Project Structure](#project-structure)
-- [Configuration](#configuration)
-- [Build & Run](#build--run)
-- [MCP Capabilities](#mcp-capabilities)
-- [Testing with MCP Inspector](#testing-with-mcp-inspector)
-- [Register in VS Code](#register-in-vs-code)
-- [Register in Claude Code](#register-in-claude-code)
-- [Register in Claude Desktop](#register-in-claude-desktop)
-- [Logging](#logging)
-- [How It Works](#how-it-works)
-- [MCP Server Builder API](#mcp-server-builder-api)
-- [Tools vs. Resources Across Clients](#tools-vs-resources-across-clients)
-- [MCP Sampling: Text, Annotations, and Meta](#mcp-sampling-text-annotations-and-meta)
-- [Configuration Sources and Environment Variables](#configuration-sources-and-environment-variables)
+- [1. Quickstart](#1-quickstart)
+  - [1.1 Prerequisites](#11-prerequisites)
+  - [1.2 Project Structure](#12-project-structure)
+  - [1.3 Configuration](#13-configuration)
+  - [1.4 Build \& Run](#14-build--run)
+  - [1.5 Testing with MCP Inspector](#15-testing-with-mcp-inspector)
+- [2. Registering with Desktop Clients](#2-registering-with-desktop-clients)
+  - [2.1 Registering in VS Code](#21-registering-in-vs-code)
+  - [2.2 Registering in Claude Code](#22-registering-in-claude-code)
+  - [2.3 Registering in Claude Desktop](#23-registering-in-claude-desktop)
+- [3. Core Concepts \& MCP Capabilities](#3-core-concepts--mcp-capabilities)
+  - [3.1 Tools](#31-tools)
+  - [3.2 Resources](#32-resources)
+  - [3.3 Prompts](#33-prompts)
+- [4. Architecture \& Internal Flow](#4-architecture--internal-flow)
+  - [4.1 How It Works (Request Flow)](#41-how-it-works-request-flow)
+  - [4.2 Logging \& Diagnostics](#42-logging--diagnostics)
+- [5. Sharing \& Deployment](#5-sharing--deployment)
+  - [5.1 Publishing as a .NET Global Tool (Azure Artifacts)](#51-publishing-as-a-net-global-tool-azure-artifacts)
+  - [5.2 Running Locally via Docker (HTTP Host)](#52-running-locally-via-docker-http-host)
+  - [5.3 Azure Web App Deployment](#53-azure-web-app-deployment)
+- [6. Advanced Protocol Features (Deep Dive Reference)](#6-advanced-protocol-features-deep-dive-reference)
+  - [6.1 Targeted Registration](#61-targeted-registration)
+  - [6.2 Low-level Protocol Handlers](#62-low-level-protocol-handlers)
+  - [6.3 Prompts (List + Get)](#63-prompts-list--get)
+  - [6.4 Resource Templates](#64-resource-templates)
+  - [6.5 Scaling Handlers (Strategy Pattern)](#65-scaling-handlers-strategy-pattern)
+  - [6.6 Rich Content Types (Images, Audio, Binary)](#66-rich-content-types-images-audio-binary)
+  - [6.7 Cursor-based Pagination](#67-cursor-based-pagination)
+  - [6.8 Resource Subscriptions](#68-resource-subscriptions)
+  - [6.9 Completion Handlers (Autocomplete)](#69-completion-handlers-autocomplete)
+  - [6.10 Middleware Filters (Auth, Tracing)](#610-middleware-filters-auth-tracing)
+  - [6.11 Protocol-Level Logging Control](#611-protocol-level-logging-control)
+  - [6.12 Custom Stream Transports (TCP, Named Pipes)](#612-custom-stream-transports-tcp-named-pipes)
+- [7. Client Behavior \& Advanced Configuration Reference](#7-client-behavior--advanced-configuration-reference)
+  - [7.1 Tools vs. Resources Across Clients](#71-tools-vs-resources-across-clients)
+  - [7.2 MCP Sampling (Client LLM Loopback)](#72-mcp-sampling-client-llm-loopback)
+  - [7.3 Key Access \& Authentication Security](#73-key-access--authentication-security)
+  - [7.4 Configuration Precedence](#74-configuration-precedence)
+  - [7.5 App Context vs. Working Directory](#75-app-context-vs-working-directory)
+  - [7.6 NuGet Tool Packaging Behavior](#76-nuget-tool-packaging-behavior)
+  - [7.7 Environment Variables in Client Configs](#77-environment-variables-in-client-configs)
+  - [7.8 Setting \& Inspecting Environment Variables in Windows](#78-setting--inspecting-environment-variables-in-windows)
+  - [7.9 Stdio vs. HTTP Configuration Differences](#79-stdio-vs-http-configuration-differences)
 
 ---
 
-## Prerequisites
+## 1. Quickstart
 
-| Requirement | Version |
-|---|---|
-| [.NET SDK](https://dotnet.microsoft.com/download) | 10.0 or later |
-| [Node.js](https://nodejs.org) *(for MCP Inspector)* | 18 or later |
-| A [Plane](https://plane.so) account | Cloud or self-hosted |
+### 1.1 Prerequisites
+
+| Requirement | Version | Link / Context |
+| :--- | :--- | :--- |
+| **[.NET SDK](https://dotnet.microsoft.com/download)** | 10.0 or later | Core application runtime |
+| **[Node.js](https://nodejs.org)** | 18 or later | Required only for the MCP Inspector testing UI |
+| **A [Plane](https://plane.so)** account | Cloud or self-hosted | Project management target workspace |
 
 ---
 
-## Project Structure
+### 1.2 Project Structure
 
 ```
 dotnet-mcp-starter/
@@ -62,11 +93,11 @@ dotnet-mcp-starter/
 
 ---
 
-## Configuration
+### 1.3 Configuration
 
-### 1. `appsettings.json`
+#### `appsettings.json`
 
-Edit this file with your Plane workspace details:
+Edit this file in the host project with your Plane workspace details:
 
 ```json
 {
@@ -76,10 +107,10 @@ Edit this file with your Plane workspace details:
 }
 ```
 
-- **Workspace**: the slug from your Plane URL — e.g., `https://app.plane.so/your-workspace-slug/`
-- **ProjectId**: find it in Plane under **Settings → General** for your project
+* **Workspace**: The slug from your Plane URL — e.g., `https://app.plane.so/your-workspace-slug/`
+* **ProjectId**: Find it in Plane under **Settings → General** for your project.
 
-### 2. API Key (user secrets)
+#### API Key Setup (User Secrets)
 
 The Plane API key is stored in .NET user secrets so it never lands in source control:
 
@@ -96,11 +127,12 @@ To verify the secret is stored:
 dotnet user-secrets list --project dotnet-mcp-starter/dotnet-mcp-starter.csproj
 ```
 
-> **Environment variable alternative**: set `PlaneApiKey` as an environment variable instead of using user secrets. Environment variables take precedence.
+> [!TIP]
+> **Environment variable alternative**: You can set `PlaneApiKey` as an environment variable instead of using user secrets. Environment variables take precedence over secrets.
 
 ---
 
-## Build & Run
+### 1.4 Build & Run
 
 ```bash
 # Restore packages and build
@@ -113,70 +145,17 @@ dotnet run --project dotnet-mcp-starter/dotnet-mcp-starter.csproj
 dotnet run --project dotnet-mcp-starter-http/dotnet-mcp-starter-http.csproj
 ```
 
-When running in stdio mode the process stays alive, waiting for MCP JSON-RPC messages on stdin. stdout is reserved exclusively for protocol messages; all application logs go to stderr.
+When running in **stdio mode**, the process stays alive, waiting for MCP JSON-RPC messages on standard input (`stdin`). Standard output (`stdout`) is reserved exclusively for protocol messages; all application logs go to standard error (`stderr`).
 
-The HTTP server exposes the same tools, resources, and prompts at `/mcp`. It optionally enforces an `X-MCP-Key` header if `McpAccessKey` is set in config.
-
----
-
-## MCP Capabilities
-
-### Tools
-Write operations — Claude calls these autonomously when the user asks it to act.
-
-| Tool | Description |
-|---|---|
-| `CreateWorkItem` | Creates a new work item with a `name`, `description`, and `stateId` |
-| `BulkCreateWorkItems` | Creates several work items from a comma-separated list, reporting progress after each |
-| `AutoDescribeWorkItem` | Creates a work item whose description is AI-generated via sampling (the server asks the client's LLM to write it) |
-| `UpdateWorkItem` | Updates a work item's `name`, `description`, and/or `state` by ID |
-| `DeleteWorkItem` | Deletes a work item by ID |
-
-#### `CreateWorkItem` parameters
-
-| Parameter | Type | Description |
-|---|---|---|
-| `name` | string | Short title for the work item |
-| `description` | string | Detailed description; include acceptance criteria where applicable |
-| `stateId` | string | UUID of the target state — read from `plane://states` resource |
-
-#### `UpdateWorkItem` parameters
-
-| Parameter | Type | Description |
-|---|---|---|
-| `id` | string | Work item ID to update |
-| `stateId` | string *(optional)* | New state UUID |
-| `name` | string *(optional)* | New title |
-| `description` | string *(optional)* | New description |
+The **HTTP server** exposes the same tools, resources, and prompts at `/mcp`. It optionally enforces an `X-MCP-Key` header if `McpAccessKey` is set in config.
 
 ---
 
-### Resources
-Read-only data exposed by URI — clients fetch these to give Claude context.
-
-| URI | Description |
-|---|---|
-| `plane://states` | All workflow states for the project (Backlog, Todo, In Progress, Done, …) |
-| `plane://work-items` | All work items in the project |
-| `plane://work-items/{id}` | A single work item by ID |
-
----
-
-### Prompts
-Reusable instruction templates users can invoke by name from the MCP client.
-
-| Prompt | Parameters | Description |
-|---|---|---|
-| `CreateBug` | `title`, `steps` | Looks up the "Bug" state automatically, then returns an instruction to create the work item |
-| `SprintStandup` | *(none)* | Reads all work items and returns a bullet-point summary of in-progress/in-review items |
-
----
-
-## Testing with MCP Inspector
+### 1.5 Testing with MCP Inspector
 
 [MCP Inspector](https://github.com/modelcontextprotocol/inspector) is a browser-based tool for interactively calling MCP server tools without a full client like Claude.
 
-### Install and launch
+#### Install and launch
 
 ```bash
 npx @modelcontextprotocol/inspector dotnet run --project "dotnet-mcp-starter/dotnet-mcp-starter.csproj"
@@ -184,27 +163,29 @@ npx @modelcontextprotocol/inspector dotnet run --project "dotnet-mcp-starter/dot
 
 This starts the Inspector UI (usually at `http://localhost:5173`) and spawns the MCP server as a child process connected via stdio.
 
-### Using the Inspector
+#### Using the Inspector
 
 1. Open `http://localhost:5173` in your browser.
 2. The **Resources** tab lists `plane://states`, `plane://work-items`, and `plane://work-items/{id}`.
 3. Fetch `plane://states` to get valid state IDs, then copy one.
 4. The **Tools** tab lists `CreateWorkItem`, `BulkCreateWorkItems`, `AutoDescribeWorkItem`, `UpdateWorkItem`, and `DeleteWorkItem`.
-5. Click **`CreateWorkItem`**, fill in `name`, `description`, and paste the `stateId`, then **Run Tool**.
-6. Verify the new item appears in your Plane project board.
+5. Click **`CreateWorkItem`**, fill in `name`, `description`, paste the copied `stateId`, and click **Run Tool**.
+6. Verify the new item appears on your Plane project board.
 
-### Troubleshooting Inspector
+#### Troubleshooting Inspector
 
 | Problem | Likely cause | Fix |
-|---|---|---|
-| "spawn error" on launch | Project path has spaces | Wrap the path in quotes as shown above |
+| :--- | :--- | :--- |
+| "spawn error" on launch | Project path has spaces | Wrap the path in quotes in the launch command |
 | Tools list is empty | Build error or missing config | Run `dotnet build` first; check `dotnet user-secrets list` |
 | 401 from Plane API | Invalid or missing API key | Re-run `dotnet user-secrets set "PlaneApiKey" "..."` |
-| Inspector port conflict | Port 5173 in use | Pass `--port 5174` after `npx @modelcontextprotocol/inspector` |
+| Inspector port conflict | Port 5173 is in use | Pass `--port 5174` after `npx @modelcontextprotocol/inspector` |
 
 ---
 
-## Register in VS Code
+## 2. Registering with Desktop Clients
+
+### 2.1 Registering in VS Code
 
 VS Code with the [GitHub Copilot extension](https://marketplace.visualstudio.com/items?itemName=GitHub.copilot) (v1.99+) or the [Claude for VS Code extension](https://marketplace.visualstudio.com/items?itemName=Anthropic.claude-code) supports MCP servers via a workspace-level config file.
 
@@ -228,23 +209,24 @@ A `.vscode/mcp.json` is already included in this repo:
 2. Open the Command Palette (`Ctrl+Shift+P`) and run **"MCP: List Servers"** — `plane-mcp-server` should appear with a green status indicator.
 3. In a Copilot Chat or Claude chat window, the Plane tools and resources are now available.
 
-> **Tip**: If tools don't appear after a code change, run **"MCP: Restart Server"** from the Command Palette to pick up the new build.
+> [!TIP]
+> If tools do not appear after making a C# code change, run **"MCP: Restart Server"** from the Command Palette to pick up the new build.
 
 ---
 
-## Register in Claude Code
+### 2.2 Registering in Claude Code
 
 Claude Code (the CLI / desktop app) supports MCP servers at **three scopes**. A scope answers two questions: *where is the config stored?* and *who gets the server?*
 
 | Scope | Stored in | Available to |
-|---|---|---|
+| :--- | :--- | :--- |
 | **local** *(default)* | `~/.claude.json`, under a key for this project's path | Only you, and only when working in this repo |
 | **project** | `.mcp.json` at the repo root (checked into git) | Everyone who clones the repo |
 | **user** | `~/.claude.json`, top-level `mcpServers` | Only you, but in **every** project on your machine |
 
-### How this repo is registered
+#### How this repo is registered
 
-This repo uses **project scope** — the `.mcp.json` at the root:
+This repo uses **project scope** — defined via the `.mcp.json` at the root:
 
 ```json
 {
@@ -257,22 +239,26 @@ This repo uses **project scope** — the `.mcp.json` at the root:
 }
 ```
 
-Claude Code spawns this command as a child process and speaks MCP JSON-RPC over its stdin/stdout (which is why the stdio host must never write logs to stdout). Because project-scoped servers arrive with the repo rather than from your own config, Claude Code asks you to **approve** them once per project before starting them. Relative paths in `.mcp.json` resolve against the repo root, so the config works for every clone — but it requires a Release build to exist (`dotnet build -c Release`).
+Claude Code spawns this command as a child process and speaks MCP JSON-RPC over its stdin/stdout. Because project-scoped servers arrive with the repo rather than from your own config, Claude Code asks you to **approve** them once per project before starting them. Relative paths in `.mcp.json` resolve against the repo root, so the config works for every clone — but it requires a Release build to exist (`dotnet build -c Release`).
 
-### The three scopes in detail
+#### The three scopes in detail
 
-**local** — the default when you run `claude mcp add` with no `--scope` flag. The entry is written to `~/.claude.json` under `"projects" → "<this repo's absolute path>" → "mcpServers"`. It is private to your machine (never committed) *and* tied to this one directory — open a different repo and the server isn't there. Use it for experiments, or for servers whose command line contains machine-specific paths or secrets you don't want in git.
+* **local**: The default when you run `claude mcp add` with no `--scope` flag. The entry is written to `~/.claude.json` under `"projects" → "<this repo's absolute path>" → "mcpServers"`. It is private to your machine (never committed) and tied to this one directory.
+* **project**: Written to `.mcp.json` in the repo root, intended to be committed to git. No secrets are stored in this file — the Plane API key is loaded from the environment or user secrets instead.
+* **user**: Written to the top-level `"mcpServers"` in `~/.claude.json`. Follows you into every project on your machine.
+
+**Precedence**: If the same server name exists in multiple scopes, **local wins over project, which wins over user**.
 
 #### Where `~/.claude.json` actually is
 
-`~` is your home directory, so the real file on disk is:
+`~` represents your home directory, so the real file on disk is located at:
 
 | OS | Path |
-|---|---|
+| :--- | :--- |
 | Windows | `C:\Users\<you>\.claude.json` |
 | macOS / Linux | `/home/<you>/.claude.json` or `/Users/<you>/.claude.json` |
 
-It is a **single file for everything** — user scope, local scope for every project you've ever opened, and project-server approvals all live in it. There is no per-project folder on disk; projects are just JSON keys (absolute paths with forward slashes):
+It is a **single file for everything** — user scope, local scope, and project approvals all live here:
 
 ```json
 {
@@ -286,24 +272,14 @@ It is a **single file for everything** — user scope, local scope for every pro
       },
       "enabledMcpjsonServers": [],   // .mcp.json servers you approved
       "disabledMcpjsonServers": []   // .mcp.json servers you rejected
-      // ...other per-project state (history, settings, ...)
-    },
-    "F:/Projects/some-other-repo": { "mcpServers": { } }
+    }
   }
 }
 ```
 
-Note this repo's project-scope server (`.mcp.json`) never appears in `"mcpServers"` above — only your one-time approval of it is recorded, in `enabledMcpjsonServers`.
+#### Managing servers with the `claude mcp` CLI
 
-**project** — written to `.mcp.json` in the repo root, intended to be committed. Use it for servers the whole team should share (like this one). No secrets in this file — this project keeps the Plane API key in .NET user secrets instead.
-
-**user** — written to the top-level `"mcpServers"` in `~/.claude.json`. Follows you into every project. Use it for general-purpose servers you always want (a filesystem server, a browser tool, etc.), not for project-specific ones like this.
-
-**Precedence**: if the same server name exists in multiple scopes, **local wins over project, which wins over user**.
-
-### Managing servers with the `claude mcp` CLI
-
-You don't need to edit any JSON by hand — all three scopes are managed by the same command, differing only in `--scope`:
+You do not need to edit any JSON by hand — all three scopes are managed by the same command, differing only in `--scope`:
 
 ```bash
 # local (default — no --scope needed)
@@ -316,14 +292,15 @@ claude mcp add --scope project plane-mcp-server -- dotnet exec dotnet-mcp-starte
 claude mcp add --scope user plane-mcp-server -- dotnet exec F:/path/to/repo/dotnet-mcp-starter/bin/Release/net10.0/dotnet-mcp-starter.dll
 ```
 
-> Everything after `--` is the server's launch command. For **user** scope always use an **absolute** path — the server may be started from any working directory.
+> [!NOTE]
+> Everything after `--` is the server's launch command. For **user** scope, always use an **absolute** path because the server may be started from any working directory on your machine.
 
 Other useful commands:
 
 ```bash
-claude mcp list                        # all registered servers + connection status
-claude mcp get plane-mcp-server        # details for one server
-claude mcp remove plane-mcp-server     # remove (add --scope to target a specific scope)
+claude mcp list                        # lists all registered servers + connection status
+claude mcp get plane-mcp-server        # shows details for one server
+claude mcp remove plane-mcp-server     # removes (add --scope to target a specific scope)
 claude /mcp                            # inside a session: status, approve/reset project servers
 ```
 
@@ -333,113 +310,57 @@ The HTTP host can be registered too, using a transport type instead of a command
 claude mcp add --transport http plane-mcp-http http://localhost:5124/mcp
 ```
 
-### What Claude Code does with the server
+#### What Claude Code does with the server
 
 Once connected, each MCP capability surfaces differently inside Claude Code:
+* **Tools** appear as `mcp__plane-mcp-server__create_work_item`, `..._update_work_item`, etc. (C# method names are converted to snake_case) and are called autonomously.
+* **Resources** (`plane://states`, etc.) are readable via Claude Code's built-in resource tools and as `@plane-mcp-server:plane://states` mentions.
+* **Prompts** become slash commands: `/mcp__plane-mcp-server__create_bug`.
+* **Sampling** (`AutoDescribeWorkItem`'s `SampleAsync`) is supported — Claude Code answers the server's `sampling/createMessage` request with its own model.
 
-- **Tools** appear as `mcp__plane-mcp-server__create_work_item`, `..._update_work_item`, etc. (C# method names are converted to snake_case) and are called autonomously.
-- **Resources** (`plane://states`, …) are readable via Claude Code's built-in resource tools and as `@plane-mcp-server:plane://states` mentions.
-- **Prompts** become slash commands: `/mcp__plane-mcp-server__create_bug`.
-- **Sampling** (`AutoDescribeWorkItem`'s `SampleAsync`) is supported — Claude Code answers the server's `sampling/createMessage` request with its own model.
+#### Restarting the server in Claude Code (after a C# code change)
 
-### Restarting the server in Claude Code (after a code change)
+This repo's `.mcp.json` launches the server with **`dotnet exec`**, not `dotnet run`. `dotnet exec <dll>` runs the **already-compiled** DLL as-is (it does not recompile). To apply changes to tools or resources:
 
-This repo's `.mcp.json` launches the server with **`dotnet exec`**, not `dotnet run`:
+1. Rebuild the Release DLL:
+   ```bash
+   dotnet build dotnet-mcp-starter/dotnet-mcp-starter.csproj -c Release
+   ```
+2. Restart the server in Claude Code: type `/mcp` in the prompt and reconnect `plane-mcp-server`.
 
-```json
-{
-  "mcpServers": {
-    "plane-mcp-server": {
-      "command": "dotnet",
-      "args": ["exec", "dotnet-mcp-starter/bin/Release/net10.0/dotnet-mcp-starter.dll"],
-      "env": {
-        "BaseUrl": "https://api.plane.so/",
-        "Workspace": "your-workspace-slug",
-        "ProjectId": "your-project-id",
-        "PlaneApiKey": "${PLANE_API_KEY}"
-      }
-    }
-  }
-}
-```
+> [!WARNING]
+> **Reconnect !== true restart.** If `/mcp` reconnecting re-attaches to the same still-running process, force a fresh launch by killing the running server process (PowerShell):
+> ```powershell
+> # Find and stop the dotnet process running the server DLL
+> Get-CimInstance Win32_Process | 
+>     Where-Object { $_.CommandLine -like '*.dll*' -or $_.Name -eq 'dotnet.exe' } | 
+>     Select-Object ProcessId, Name, CommandLine
+> 
+> Stop-Process -Id <PID> -Force
+> ```
 
-`dotnet exec <dll>` runs the **already-compiled** DLL as-is — it does **not** restore or recompile (that's the difference from `dotnet run`). Startup is fast, but the running server always reflects the **last Release build**, never your current source. So the loop after any change to `Plane.Core` (tools, resources, prompts, or their signatures) is:
-
-```bash
-# 1. Rebuild the Release DLL that .mcp.json points at
-dotnet build dotnet-mcp-starter/dotnet-mcp-starter.csproj -c Release
-
-# 2. Restart the server so Claude Code re-launches the fresh DLL
-```
-
-**Step 2 — how to restart inside Claude Code:** type `/mcp` in the prompt and reconnect `plane-mcp-server`.
-
-> ⚠️ **Reconnect ≠ recompile — and often ≠ true restart.** `/mcp` reconnecting may re-attach to the *same still-running process* (the old DLL). If tools still misbehave after a reconnect, the process didn't actually restart. Force a fresh launch by one of:
-> - **Reload the window / restart Claude Code** — spawns a new child process for the server.
-> - **Kill the running server process**, then let Claude Code relaunch it (run in PowerShell):
->   ```powershell
->   # find the dotnet process running the server DLL, then stop it
->   Get-CimInstance Win32_Process | 
-    Where-Object { $_.CommandLine -like '*.dll*' -or $_.Name -eq 'dotnet.exe' } | 
-    Select-Object ProcessId, Name, CommandLine | 
-    Format-Table -AutoSize
-
-    Stop-Process -Id 24260 -Force
-
-    $env:PLANE_API_KEY = (Get-ItemPropertyValue -Path 'HKCU:\Environment' -Name 'PLANE_API_KEY')
-claude
-
-    
-**Two traps to remember:**
-
-1. **Forgetting step 1.** If you skip the rebuild, `exec` silently relaunches the *old* binary — your change appears to have no effect. Always rebuild Release first.
-2. **A locked DLL fails the build.** If the server is still running, the Release DLL is locked and `dotnet build` errors with `MSB3021 / MSB3027: file is locked by ".NET Host (<pid>)"` (`MSB3026` is only the intermediate retry warning). Stop that process first (see the kill command above), then rebuild.
-
-A signature change (adding/removing a tool, renaming a parameter, fixing a special-parameter type like `IProgress<ProgressNotificationValue>`) **requires** this rebuild-and-restart before Claude Code sees the corrected tool schema — a plain reconnect against the stale DLL will keep advertising the old schema.
-
-### Restarting after a *config* change (not a code change)
-
-Editing `.mcp.json`, or changing an environment variable it references, needs a different remedy — no rebuild, but a **stronger restart**. `/mcp` reconnect is not enough:
+#### Restarting after a *config* change (not a code change)
 
 | What changed | What's needed | Why |
-|---|---|---|
-| C# source | rebuild Release, then reconnect or relaunch | `dotnet exec` never recompiles |
-| `.mcp.json` contents | restart Claude Code | the file is read at session startup |
-| `PLANE_API_KEY` value | **fully quit and reopen** Claude Code / VS Code | a process inherits its environment at launch and can never see a later change |
-
-The third row is the one that costs people time. `[Environment]::SetEnvironmentVariable(...,'User')` writes to `HKCU:\Environment`, but every already-running process — including your terminal and Claude Code — keeps the environment block it was handed at spawn time. Reconnecting the server doesn't help, because Claude Code is passing along its own stale copy. Only a full relaunch picks up the new value.
-
-Verify what Claude Code currently resolves, from outside a session:
-
-```bash
-claude mcp list                        # connection status + missing-variable warnings
-claude mcp get plane-mcp-server        # the resolved command, args, and env for one server
-```
-
-**Unset variables fail quietly.** If `PLANE_API_KEY` has no value and no `:-default` fallback, Claude Code does *not* refuse to start the server. It loads the config, prints a missing-variable warning in `claude mcp list`, and passes the **literal text `${PLANE_API_KEY}`** through as the value. Because the `env` block outranks user secrets, the server then starts happily with a nonsense key and every Plane call comes back `401`. A tool that fails with an auth error rather than a startup error is the signature of this — check `claude mcp list` before debugging the C#.
-
-So the full sequence after setting the key for the first time:
-
-```powershell
-.\scripts\setup-env.ps1     # sets PLANE_API_KEY at User scope
-# quit VS Code / Claude Code completely — not just reload the window
-claude mcp list             # confirm no missing-variable warning
-```
+| :--- | :--- | :--- |
+| C# source | Rebuild Release, then reconnect or relaunch | `dotnet exec` never recompiles |
+| `.mcp.json` contents | Restart Claude Code | The file is read at session startup |
+| `PLANE_API_KEY` value | **Fully quit and reopen** Claude Code / VS Code | A process inherits its environment variables only at launch |
 
 ---
 
-## Register in Claude Desktop
+### 2.3 Registering in Claude Desktop
 
 [Claude Desktop](https://claude.ai/download) reads MCP server definitions from a JSON config file.
 
-### Locate the config file
+#### Locate the config file
 
 | OS | Path |
-|---|---|
+| :--- | :--- |
 | Windows | `%APPDATA%\Claude\claude_desktop_config.json` |
 | macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` |
 
-### Add the server entry
+#### Add the server entry
 
 Open the file (create it if it doesn't exist) and add the following inside the `"mcpServers"` object:
 
@@ -461,15 +382,13 @@ Open the file (create it if it doesn't exist) and add the following inside the `
 Replace `C:\\path\\to\\dotnet-mcp-starter` with the actual path on your machine (use double backslashes on Windows).
 
 **Steps:**
-
 1. Save the config file.
 2. Fully quit and relaunch Claude Desktop.
 3. Open a new conversation. Click the **tools icon** (hammer) in the message bar — you should see the Plane tools listed under `plane-mcp-server`.
-4. Claude will automatically invoke tools and read resources when your prompt calls for Plane interactions.
 
-### Faster startup with `dotnet publish`
+#### Faster startup with `dotnet publish`
 
-`dotnet run` recompiles on every launch, which adds a few seconds. For a snappier experience publish a self-contained binary and point the config at the exe:
+`dotnet run` recompiles on every launch. For a faster startup, publish a self-contained binary and point the config at the executable:
 
 ```bash
 dotnet publish dotnet-mcp-starter/dotnet-mcp-starter.csproj -c Release -o ./publish
@@ -489,28 +408,67 @@ Then use the published executable in your config:
 
 ---
 
-## Logging
+## 3. Core Concepts & MCP Capabilities
 
-All components use `Microsoft.Extensions.Logging` (the same API as any .NET app). Logs are always written to **stderr** — never stdout — so the stdio JSON-RPC channel stays clean.
+MCP capabilities surface in the C# server codebase as attributes on classes and methods.
 
-| Component | Logger type | What's logged |
-|---|---|---|
-| `PlaneApiService` | `ILogger<PlaneApiService>` (constructor) | `Debug`: request URLs, response sizes. `Information`: write operations, pagination totals. |
-| `PlaneTools` | `ILogger<PlaneTools>` (method param) | `Information`: tool called / succeeded. `Error`: caught exceptions. |
-| `PlaneResources` | `ILogger<PlaneResources>` (method param) | `Debug`: resource requested, item count returned. |
-| `PlanePrompts` | `ILogger<PlanePrompts>` (method param) | `Information`: prompt invoked, result. `Warning`: expected state not found. |
+### 3.1 Tools
 
-> `PlaneResources` and `PlanePrompts` are declared as **non-static** classes (their methods stay `static`) specifically so they can take `ILogger<T>` as a method parameter. The bare non-generic `ILogger` is **not** registered in the DI container, so injecting it directly throws *"No service for type 'ILogger' has been registered"* when the tool/resource is invoked — and a `static` class cannot be used as the `ILogger<T>` type argument (CS0718). Dropping `static` from the class resolves both.
+Write operations — Claude/LLM calls these autonomously when the user asks it to act.
 
-**Where to see logs:**
+| Tool | Description |
+| :--- | :--- |
+| `CreateWorkItem` | Creates a new work item with a `name`, `description`, and `stateId` |
+| `BulkCreateWorkItems` | Creates several work items from a comma-separated list, reporting progress after each |
+| `AutoDescribeWorkItem` | Creates a work item whose description is AI-generated via sampling (the server asks the client's LLM to write it) |
+| `UpdateWorkItem` | Updates a work item's `name`, `description`, and/or `state` by ID |
+| `DeleteWorkItem` | Deletes a work item by ID |
 
-- **MCP Inspector** — stderr panel in the Inspector UI
-- **VS Code** — Output panel → select `plane-mcp-server`
-- **Terminal** — `dotnet run` prints stderr inline; redirect with `dotnet run 2>server.log`
+#### `CreateWorkItem` parameters
+
+| Parameter | Type | Description |
+| :--- | :--- | :--- |
+| `name` | string | Short title for the work item |
+| `description` | string | Detailed description; include acceptance criteria where applicable |
+| `stateId` | string | UUID of the target state — read from `plane://states` resource |
+
+#### `UpdateWorkItem` parameters
+
+| Parameter | Type | Description |
+| :--- | :--- | :--- |
+| `id` | string | Work item ID to update |
+| `stateId` | string *(optional)* | New state UUID |
+| `name` | string *(optional)* | New title |
+| `description` | string *(optional)* | New description |
 
 ---
 
-## How It Works
+### 3.2 Resources
+
+Read-only data exposed by URI — clients fetch these to give Claude context.
+
+| URI | Description |
+| :--- | :--- |
+| `plane://states` | All workflow states for the project (Backlog, Todo, In Progress, Done, etc.) |
+| `plane://work-items` | All work items in the project |
+| `plane://work-items/{id}` | A single work item by ID |
+
+---
+
+### 3.3 Prompts
+
+Reusable instruction templates users can invoke by name from the MCP client.
+
+| Prompt | Parameters | Description |
+| :--- | :--- | :--- |
+| `CreateBug` | `title`, `steps` | Looks up the "Bug" state automatically, then returns an instruction to create the work item |
+| `SprintStandup` | *(none)* | Reads all work items and returns a bullet-point summary of in-progress/in-review items |
+
+---
+
+## 4. Architecture & Internal Flow
+
+### 4.1 How It Works (Request Flow)
 
 ```
 Claude / VS Code / Inspector
@@ -527,26 +485,446 @@ Claude / VS Code / Inspector
                 │  DI injects PlaneApiService + ILogger automatically
                 ▼
   PlaneApiService.cs  ── HTTP calls to https://api.plane.so
-                            authenticated via X-API-Key header
+                             authenticated via X-API-Key header
                 ▼
   Plane REST API
 ```
 
-`WithToolsFromAssembly()` scans the assembly at startup and registers all classes annotated with `[McpServerToolType]`, `[McpServerResourceType]`, or `[McpServerPromptType]`. Method parameters registered in the DI container (like `PlaneApiService` and `ILogger`) are injected automatically; the remaining parameters are filled by the MCP client call arguments.
+---
 
-In the stdio host, `AddConsole` is configured with `LogToStandardErrorThreshold = LogLevel.Trace` so all logs go to stderr and the JSON-RPC channel on stdout stays clean.
+### 4.2 Logging & Diagnostics
+
+All components use `Microsoft.Extensions.Logging` (the same API as any .NET app). Logs are always written to **stderr** — never stdout — so the stdio JSON-RPC channel stays clean.
+
+| Component | Logger type | What's logged |
+| :--- | :--- | :--- |
+| `PlaneApiService` | `ILogger<PlaneApiService>` (constructor) | `Debug`: request URLs, response sizes. `Information`: write operations, pagination totals. |
+| `PlaneTools` | `ILogger<PlaneTools>` (method param) | `Information`: tool called / succeeded. `Error`: caught exceptions. |
+| `PlaneResources` | `ILogger<PlaneResources>` (method param) | `Debug`: resource requested, item count returned. |
+| `PlanePrompts` | `ILogger<PlanePrompts>` (method param) | `Information`: prompt invoked, result. `Warning`: expected state not found. |
+
+> [!NOTE]
+> `PlaneResources` and `PlanePrompts` are declared as **non-static** classes (though their methods are `static`) so they can take `ILogger<T>` as a method parameter. The bare non-generic `ILogger` is not registered in the DI container, and a static class cannot be used as a type argument.
 
 ---
 
-## MCP Server Builder API
+## 5. Sharing & Deployment
 
-`AddMcpServer()` returns an `IMcpServerBuilder`. Below are all the major fluent methods available beyond the three used in this project.
+This section walks through how to distribute and deploy your .NET MCP server, either by publishing it as a global tool to Azure Artifacts or by deploying the HTTP host to Azure App Service.
+
+### 5.1 Publishing as a .NET Global Tool (Azure Artifacts)
+
+The stdio host project (`dotnet-mcp-starter`) is configured as a packable .NET Global Tool inside [dotnet-mcp-starter.csproj](file:///F:/Projects/proof-box/AI-DataScience/dotnet-mcp-starter/dotnet-mcp-starter/dotnet-mcp-starter.csproj):
+
+* `<IsPackable>true</IsPackable>`
+* `<PackAsTool>true</PackAsTool>`
+* `<ToolCommandName>plane-mcp</ToolCommandName>`
+* `<PackageId>PlaneMcpServer</PackageId>`
+* `<PackageOutputPath>$(MSBuildProjectDirectory)\artifacts</PackageOutputPath>`
+
+This configuration compiles the server into a reusable NuGet package that installs as a global executable (`plane-mcp`) on other developer machines or CI agents, pulling from an Azure Artifacts private package feed.
+
+#### 1. Configure the Feed Credentials
+
+The Azure Artifacts feed configuration is stored in [nuget.config](file:///F:/Projects/proof-box/AI-DataScience/dotnet-mcp-starter/nuget.config):
+
+```xml
+<packageSources>
+  <add key="proof-box-feed-nuget" value="https://pkgs.dev.azure.com/proof-box/proof-box-frameworks/_packaging/proof-box-feed-nuget/nuget/v3/index.json" />
+</packageSources>
+```
+
+#### 2. Package the Server
+
+Run the `dotnet pack` command to compile and build the `.nupkg` archive:
+
+```bash
+dotnet pack dotnet-mcp-starter/dotnet-mcp-starter.csproj -c Release
+```
+
+This compiles the code and places the package inside the `dotnet-mcp-starter/artifacts` directory (e.g., `PlaneMcpServer.0.1.0.nupkg`).
+
+#### 3. Push to Azure Artifacts
+
+Use the `dotnet nuget push` command to publish the package to the feed defined in `nuget.config`:
+
+```bash
+dotnet nuget push dotnet-mcp-starter/artifacts/*.nupkg --source "proof-box-feed-nuget" --skip-duplicate
+```
+
+#### 4. Installing and Using the Global Tool
+
+Once published, other developers or services can install the server globally:
+
+```bash
+# Install the tool
+dotnet tool install -g PlaneMcpServer --source "proof-box-feed-nuget"
+
+# Update to the latest version if already installed
+dotnet tool update -g PlaneMcpServer --source "proof-box-feed-nuget"
+```
+
+Once installed, the server can be invoked from anywhere using the global command:
+
+```bash
+plane-mcp
+```
+
+#### 5. Sharing with Teammates (Installation & Configuration)
+
+To share the MCP server with your team, teammates can install it directly from the private package feed and configure it in their desktop clients.
+
+##### Step A: Install the Global Tool
+Teammates must run the following command to download and install the server executable:
+
+```bash
+dotnet tool install -g PlaneMcpServer --source "proof-box-feed-nuget"
+```
+
+If they already have an older version installed, they can update it with:
+
+```bash
+dotnet tool update -g PlaneMcpServer --source "proof-box-feed-nuget"
+```
+
+##### Step B: Set the API Key Environment Variable
+On Windows, teammates can set the `PLANE_API_KEY` at the user account level via PowerShell. Run the following command (replace `your-actual-api-key` with the key generated from the Plane Profile page):
+
+```powershell
+[Environment]::SetEnvironmentVariable('PLANE_API_KEY', 'your-actual-api-key', 'User')
+```
+
+> [!IMPORTANT]
+> Running clients (like VS Code, Claude Code, or Claude Desktop) **must be restarted** after setting the environment variable in PowerShell to inherit the updated environment block.
+
+##### Step C: Register in Client Configurations
+Add the server registration to the client's configuration file (e.g., `%APPDATA%\Claude\claude_desktop_config.json` or `.mcp.json` at the project root):
+
+```json
+{
+  "mcpServers": {
+    "plane-mcp-server": {
+      "command": "plane-mcp",
+      "args": [],
+      "env": {
+        "BaseUrl": "https://api.plane.so/",
+        "Workspace": "proof-box-workspace",
+        "ProjectId": "95d2239e-5e3d-496e-a16f-25063d98f6d1",
+        "PlaneApiKey": "${PLANE_API_KEY}"
+      }
+    }
+  }
+}
+```
+
+* **`env`**: Allows injecting server parameters without modifying the default `appsettings.json`.
+* **`PlaneApiKey`**: Evaluates `${PLANE_API_KEY}` dynamically from the environment variables of the host machine at startup, keeping secrets secure.
+
+### 5.2 Running Locally via Docker (HTTP Host)
+
+You can containerize and run the HTTP MCP server (`dotnet-mcp-starter-http`) locally using Docker. The workspace includes a [Dockerfile](file:///F:/Projects/proof-box/AI-DataScience/dotnet-mcp-starter/Dockerfile) at the root level which compiles both projects and serves the HTTP transport on port `8080`.
+
+#### 1. Build the Docker Image
+
+Run the following command from the repository root directory (the folder containing both `Plane.Core` and `dotnet-mcp-starter-http`):
+
+```bash
+docker build -t plane-mcp-http .
+```
+
+#### 2. Run the Docker Container
+
+Run the image, exposing port `8080` to your host system and passing the required configuration parameters as environment variables:
+
+```bash
+docker run -p 8080:8080 \
+  -e PlaneApiKey="your-plane-api-key" \
+  -e BaseUrl="https://api.plane.so/" \
+  -e Workspace="your-workspace-slug" \
+  -e ProjectId="your-project-id" \
+  -e McpAccessKey="your-custom-header-secret" \
+  plane-mcp-http
+```
+
+* **`McpAccessKey`**: A key that secures access to your HTTP endpoint. Clients must pass this as an `X-MCP-Key` header.
+
+#### 3. Test the HTTP Server with MCP Inspector
+
+You can test the running container via the browser-based MCP Inspector. Run the following command from your terminal:
+
+```bash
+npx @modelcontextprotocol/inspector
+```
+
+In the Inspector UI (typically `http://localhost:5173`):
+1. Change the connection type from **Stdio** to **Streamable HTTP**.
+2. Set the URL to: `http://localhost:8080/mcp/sse`
+3. Under headers/meta, add the authorization header `X-MCP-Key` with the value of the `McpAccessKey` you passed to the container (e.g. `your-custom-header-secret`).
+4. Click **Connect** and test the resource reads/tool calls.
+
+#### 4. Client Registration for HTTP Server (Local Docker)
+
+Once your container is running, you can connect your desktop clients to its HTTP endpoint.
+
+##### Claude Desktop Configuration
+Since Claude Desktop natively communicates over Standard I/O, you can bridge it to the local Docker HTTP server using the official `sse-client` runner via `npx`:
+
+Open `%APPDATA%\Claude\claude_desktop_config.json` and add:
+
+```json
+{
+  "mcpServers": {
+    "plane-mcp-http": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/sse-client",
+        "http://localhost:8080/mcp/sse"
+      ],
+      "env": {
+        "X_MCP_KEY": "your-custom-header-secret"
+      }
+    }
+  }
+}
+```
+
+##### Claude Code Configuration
+Claude Code supports HTTP endpoints directly. You can add it using the CLI command:
+
+```bash
+claude mcp add --transport http plane-mcp-http http://localhost:8080/mcp/sse
+```
+
+This registers the server in your configuration. To pass the required `X-MCP-Key` header, open the configuration file (e.g., `.mcp.json` or `~/.claude.json`) and append the `"headers"` block to the server definition:
+
+```json
+{
+  "mcpServers": {
+    "plane-mcp-http": {
+      "url": "http://localhost:8080/mcp/sse",
+      "headers": {
+        "X-MCP-Key": "your-custom-header-secret"
+      }
+    }
+  }
+}
+```
 
 ---
 
-### Targeted registration
+### 5.3 Azure Container App Deployment (Production HTTP/SSE)
 
-Register individual classes instead of scanning the whole assembly. Useful when multiple assemblies are involved or you want explicit control over what gets exposed.
+You can deploy the containerized HTTP MCP server to **Azure Container Apps** for hosting in the cloud. This provides a secure, serverless environment to host the server for your entire team.
+
+#### 1. Deployment Script (PowerShell / Azure CLI)
+
+Execute the following script to register the necessary Azure resource providers, set up an Azure Container Registry (ACR), build the image, and deploy it to a Container App. 
+
+Replace the configuration variables (`$PLANE_API_KEY`, `$MCP_ACCESS_KEY`, etc.) with your actual credentials:
+
+```powershell
+# Define settings
+$LOCATION = "centralindia"
+$RESOURCE_GROUP = "proof-box-centralindia-rg"
+$ACR_NAME = "proofboxregistry"        # Must be globally unique (letters & numbers only)
+$APP_ENV = "mcp-dev"
+$APP_NAME = "plane-mcp-http"
+
+# Secrets & Slugs
+$PLANE_API_KEY = "your-plane-api-key"
+$MCP_ACCESS_KEY = "your-mcp-access-key-guid-or-token"
+$WORKSPACE_SLUG = "your-workspace-slug"
+$PROJECT_ID = "your-project-id-guid"
+
+# Register required resource providers
+az provider register --namespace Microsoft.ContainerRegistry
+az provider register --namespace Microsoft.App
+az provider register --namespace Microsoft.OperationalInsights
+
+# 1. Create Resource Group (if it doesn't exist)
+az group create --name $RESOURCE_GROUP --location $LOCATION
+
+# 2. Create Azure Container Registry (ACR)
+az acr create --name $ACR_NAME --resource-group $RESOURCE_GROUP --sku Basic --admin-enabled true
+
+# 3. Create Container Apps Environment
+az containerapp env create --name $APP_ENV --resource-group $RESOURCE_GROUP --location $LOCATION
+
+# 4. Build and Push the image directly to ACR from the repo root
+az acr build -t plane-mcp-http:latest -r $ACR_NAME .
+
+# 5. Deploy the Container App
+# The secrets are mapped to container secrets and loaded as environment variables.
+az containerapp create `
+  --name $APP_NAME `
+  --resource-group $RESOURCE_GROUP `
+  --environment $APP_ENV `
+  --image "$ACR_NAME.azurecr.io/plane-mcp-http:latest" `
+  --registry-server "$ACR_NAME.azurecr.io" `
+  --registry-identity system `
+  --target-port 8080 `
+  --ingress external `
+  --min-replicas 0 `
+  --max-replicas 3 `
+  --secrets planekey="$PLANE_API_KEY" mcpkey="$MCP_ACCESS_KEY" `
+  --env-vars `
+      BaseUrl="https://api.plane.so/" `
+      Workspace="$WORKSPACE_SLUG" `
+      ProjectId="$PROJECT_ID" `
+      PlaneApiKey="secretref:planekey" `
+      McpAccessKey="secretref:mcpkey"
+```
+
+#### 2. Retrieve the Public URL (FQDN)
+
+To get the public hostname generated by Azure Container Apps, run:
+
+```powershell
+az containerapp show `
+  --name $APP_NAME `
+  --resource-group $RESOURCE_GROUP `
+  --query "properties.configuration.ingress.fqdn" `
+  -o tsv
+```
+
+This returns the URL, for example: `plane-mcp-http.gentlesmoke-0484edd1.centralindia.azurecontainerapps.io`.
+
+Your final MCP server SSE connection endpoint will be:
+`https://plane-mcp-http.gentlesmoke-0484edd1.centralindia.azurecontainerapps.io/mcp/sse`
+
+#### 3. Updating Configurations (If Env Variables Change)
+
+If you need to update any non-secret variables on the Container App later, use the `az containerapp update` command:
+
+```powershell
+az containerapp update `
+  --name "plane-mcp-http" `
+  --resource-group "proof-box-centralindia-rg" `
+  --set-env-vars `
+      BaseUrl="https://api.plane.so/" `
+      Workspace="proof-box-workspace" `
+      ProjectId="95d2239e-5e3d-496e-a16f-25063d98f6d1"
+```
+
+#### 4. Cost Optimization Tip (Delete ACR)
+
+Azure Container Registry (ACR) incurs a cost of about $5/month even when inactive. Once the image is deployed to Azure Container Apps, you can safely delete the ACR if you want to avoid this cost (and instead deploy via Public Docker Hub for future updates):
+
+```powershell
+az acr delete --name $ACR_NAME --resource-group $RESOURCE_GROUP --yes
+```
+
+---
+
+#### 5. Client Integration with Azure Container App (Cloud Endpoint)
+
+To register and use your cloud-hosted MCP endpoint in your clients:
+
+##### A. VS Code Copilot / Claude Chat Configuration (`.vscode/mcp.json`)
+
+You can define both local and cloud servers in your `.vscode/mcp.json` file. The VS Code extension supports prompt inputs to avoid hardcoding secrets:
+
+```json
+{
+  "servers": {
+    "plane-local": {
+      "type": "stdio",
+      "command": "dotnet",
+      "args": ["run", "--project", "dotnet-mcp-starter/dotnet-mcp-starter.csproj"]
+    },
+    "plane-cloud": {
+      "type": "sse",
+      "url": "https://<fqdn>.azurecontainerapps.io/mcp/sse",
+      "headers": {
+        "X-MCP-Key": "${input:mcpKey}"
+      }
+    }
+  },
+  "inputs": [
+    {
+      "id": "mcpKey",
+      "type": "promptString",
+      "description": "MCP Access Key",
+      "password": true
+    }
+  ]
+}
+```
+
+##### B. Claude Code CLI Configuration (`~/.claude.json` / `.mcp.json`)
+
+Register the HTTP/SSE server using the transport option:
+
+```bash
+claude mcp add --transport http plane-cloud https://<fqdn>.azurecontainerapps.io/mcp/sse
+```
+
+Open the configuration file and append the authorization header to the server configuration block:
+
+```json
+{
+  "mcpServers": {
+    "plane-cloud": {
+      "url": "https://<fqdn>.azurecontainerapps.io/mcp/sse",
+      "headers": {
+        "X-MCP-Key": "your-mcp-access-key"
+      }
+    }
+  }
+}
+```
+
+##### C. Claude Desktop Configuration (`claude_desktop_config.json`)
+
+Bridge Claude Desktop over Standard I/O to the remote SSE endpoint using `sse-client`:
+
+```json
+{
+  "mcpServers": {
+    "plane-cloud": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/sse-client",
+        "https://<fqdn>.azurecontainerapps.io/mcp/sse"
+      ],
+      "env": {
+        "X_MCP_KEY": "your-mcp-access-key"
+      }
+    }
+  }
+}
+```
+
+##### D. Custom C# MCP SDK Client Integration
+
+You can connect your own custom C# clients to the deployed endpoint using the `SseClientTransport` provided by the `ModelContextProtocol` library:
+
+```csharp
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+
+await using var client = await McpClientFactory.CreateAsync(
+    new SseClientTransport(new() {
+        Endpoint = new Uri("https://<fqdn>.azurecontainerapps.io/mcp/sse"),
+        AdditionalHeaders = new Dictionary<string, string> { 
+            ["X-MCP-Key"] = "your-mcp-access-key" 
+        }
+    }));
+```
+
+---
+
+---
+
+## 6. Advanced Protocol Features (Deep Dive Reference)
+
+`AddMcpServer()` returns an `IMcpServerBuilder`. Below is the documentation for major fluent methods and design strategies available in the ModelContextProtocol library.
+
+### 6.1 Targeted Registration
+
+Instead of scanning the whole assembly, you can register individual classes for explicit control:
 
 ```csharp
 // Program.cs (stdio host)
@@ -562,74 +940,22 @@ builder.Services
 await builder.Build().RunAsync();
 ```
 
-Contrast with the assembly-scan approach used in this project's `Program.cs`:
-
-```csharp
-// discovers every [McpServerToolType], [McpServerResourceType],
-// [McpServerPromptType] in Plane.Core at startup
-var coreAssembly = typeof(PlaneApiService).Assembly;
-
-builder.Services
-    .AddMcpServer()
-    .WithToolsFromAssembly(coreAssembly)
-    .WithResourcesFromAssembly(coreAssembly)
-    .WithPromptsFromAssembly(coreAssembly);
-```
-
 ---
 
-### Low-level protocol handlers
+### 6.2 Low-level Protocol Handlers
 
-Bypass the attribute system entirely and handle MCP protocol requests manually. Use this when tools are dynamic — for example, generated at runtime from a database schema or a config file.
+Bypass the attribute system entirely and handle MCP protocol requests manually. This is useful when your tools are dynamic (e.g. generated at runtime from a database schema).
 
-#### `ctx` and `ct` — what they are
+Every handler receives a `RequestContext<TParams> ctx` and a `CancellationToken ct`.
 
-Every handler receives the same two parameters:
+| Handler | Key properties of `ctx.Params` |
+| :--- | :--- |
+| `WithListToolsHandler` | `Cursor` — Opaque pagination cursor |
+| `WithCallToolHandler` | `Name` — Tool name; `Arguments` — `IDictionary<string, JsonElement>` |
+| `WithReadResourceHandler` | `Uri` — The resource URI requested |
+| `WithGetPromptHandler` | `Name` — Prompt name; `Arguments` — `IDictionary<string, string>` |
 
-| Parameter | Type | What it holds |
-|---|---|---|
-| `ctx` | `RequestContext<TParams>` | The full MCP request — `ctx.Params` carries the typed payload, `ctx.Server` is the live `IMcpServer` (use it to push notifications), `ctx.Services` is the DI service provider for resolving scoped dependencies mid-handler. |
-| `ct` | `CancellationToken` | Fires when the client disconnects or the host is shutting down. Pass it to every async call so work is cancelled cleanly rather than running to completion after the client is gone. |
-
-`ctx.Params` is typed per handler — `ListToolsRequestParams` for `WithListToolsHandler`, `CallToolRequestParams` for `WithCallToolHandler`, etc. The most useful properties per handler:
-
-| Handler | Key `ctx.Params` properties |
-|---|---|
-| `WithListToolsHandler` | `Cursor` — opaque pagination cursor for large tool lists |
-| `WithCallToolHandler` | `Name` — tool name; `Arguments` — `IDictionary<string, JsonElement>` of caller-supplied values |
-| `WithReadResourceHandler` | `Uri` — the resource URI the client wants to read |
-| `WithGetPromptHandler` | `Name` — prompt name; `Arguments` — `IDictionary<string, string>` |
-
-#### `InputSchema` — the JSON Schema object
-
-`Tool.InputSchema` is a `JsonElement` that describes the tool's parameters using [JSON Schema draft-07](https://json-schema.org/draft-07/json-schema-release-notes). The MCP client (Claude, Inspector, etc.) uses it to validate arguments before calling the tool and to render a form in the UI.
-
-Minimal schema for a tool with two required string parameters and one optional enum:
-
-```json
-{
-  "type": "object",
-  "properties": {
-    "name": {
-      "type": "string",
-      "description": "Short title for the work item"
-    },
-    "description": {
-      "type": "string",
-      "description": "Detailed description; include acceptance criteria"
-    },
-    "priority": {
-      "type": "string",
-      "enum": ["low", "medium", "high"],
-      "description": "Priority level (defaults to medium)",
-      "default": "medium"
-    }
-  },
-  "required": ["name", "description"]
-}
-```
-
-In C# you build this as a `JsonElement` from a raw JSON string:
+#### Parameter InputSchema (JSON Schema draft-07)
 
 ```csharp
 private static readonly JsonElement CreateWorkItemSchema =
@@ -639,1043 +965,238 @@ private static readonly JsonElement CreateWorkItemSchema =
       "properties": {
         "name":        { "type": "string", "description": "Short title" },
         "description": { "type": "string", "description": "Detailed description" },
-        "stateId":     { "type": "string", "description": "UUID from plane://states" },
-        "priority": {
-          "type": "string",
-          "enum": ["low", "medium", "high"],
-          "default": "medium"
-        }
+        "stateId":     { "type": "string", "description": "UUID from plane://states" }
       },
       "required": ["name", "description", "stateId"]
     }
-    """).RootElement.Clone();  // Clone so the JsonDocument can be disposed
+    """).RootElement.Clone();
 ```
 
-#### Full end-to-end example
-
-This shows how a value travels from `InputSchema` → Claude → `args` in one place.
+#### Low-Level Server Integration Example
 
 ```csharp
-// ── 1. Define tools with their schemas ──────────────────────────────────────
-// The schema tells Claude what arguments to collect from the user's message.
-// Claude reads "find pending orders, limit 5" and fills the arguments itself.
-
-var tools = new List<Tool>
-{
-    new Tool
-    {
-        Name        = "get_users",
-        Description = "Returns all users. No arguments needed.",
-        InputSchema = JsonDocument.Parse("""
-            { "type": "object", "properties": {} }
-            """).RootElement.Clone()
-    },
-    new Tool
-    {
-        Name        = "get_orders",
-        Description = "Returns orders filtered by status and optionally capped at a limit.",
-        InputSchema = JsonDocument.Parse("""
-            {
-              "type": "object",
-              "properties": {
-                "status": {
-                  "type": "string",
-                  "enum": ["pending", "shipped", "delivered"],
-                  "description": "Filter orders by this status"
-                },
-                "limit": {
-                  "type": "integer",
-                  "description": "Max number of orders to return",
-                  "default": 20
-                }
-              },
-              "required": ["status"]
-            }
-            """).RootElement.Clone()
-    }
-};
-
-// ── 2. Register handlers ─────────────────────────────────────────────────────
 builder.Services
     .AddMcpServer()
     .WithListToolsHandler(async (ctx, ct) =>
     {
-        // ctx.Params.Cursor can be used for paginated tool lists
-        return new ListToolsResult { Tools = tools };
+        return new ListToolsResult 
+        { 
+            Tools = [new Tool { Name = "get_orders", Description = "Fetch orders", InputSchema = CreateWorkItemSchema }]
+        };
     })
     .WithCallToolHandler(async (ctx, ct) =>
     {
-        var toolName = ctx.Params?.Name
-            ?? throw new McpException("Tool name is required");
-
-        // Claude (or Inspector) read the InputSchema and built this dictionary.
-        // For "get_orders" it looks like: { "status": "pending", "limit": 5 }
+        var toolName = ctx.Params?.Name ?? throw new McpException("Tool name is required");
         var args = ctx.Params?.Arguments ?? new Dictionary<string, JsonElement>();
 
-        var text = toolName switch
+        if (toolName == "get_orders")
         {
-            // get_users: no args, nothing to extract
-            "get_users" => JsonSerializer.Serialize(
-                await orderService.GetUsersAsync(ct)),
-
-            // get_orders: pull "status" (required) and "limit" (optional)
-            "get_orders" => JsonSerializer.Serialize(
-                await orderService.GetOrdersAsync(
-                    // required — safe to index directly because schema marks it required
-                    status: args["status"].GetString()!,
-
-                    // optional — TryGetValue so a missing key doesn't throw
-                    limit: args.TryGetValue("limit", out var lim)
-                        ? lim.GetInt32()
-                        : 20,
-                    ct)),
-
-            _ => throw new McpException($"Unknown tool: {toolName}")
-        };
-
-        return new CallToolResult
-        {
-            Content = [new TextContentBlock { Text = text }]
-        };
+            var status = args["status"].GetString();
+            return new CallToolResult
+            {
+                Content = [new TextContentBlock { Text = $"Fetched orders with status: {status}" }]
+            };
+        }
+        throw new McpException($"Unknown tool: {toolName}");
     });
-
-// ── 3. The service method receiving the extracted values ─────────────────────
-public class OrderService
-{
-    public Task<List<Order>> GetOrdersAsync(string status, int limit, CancellationToken ct)
-    {
-        // "status" and "limit" came straight out of args["status"] / args["limit"]
-        return db.Orders
-            .Where(o => o.Status == status)
-            .Take(limit)
-            .ToListAsync(ct);
-    }
-}
-```
-
-**How the argument values get there** — you never set `args` manually:
-
-```
-User says:   "show me the first 5 pending orders"
-                 │
-                 ▼
-Claude reads InputSchema for "get_orders":
-  "status" is required, enum: pending/shipped/delivered  →  picks "pending"
-  "limit"  is optional, integer                          →  picks 5
-                 │
-                 ▼
-MCP call:    { "name": "get_orders", "arguments": { "status": "pending", "limit": 5 } }
-                 │
-                 ▼
-Handler:     args["status"].GetString()  →  "pending"
-             args["limit"].GetInt32()    →  5
-                 │
-                 ▼
-Service:     WHERE Status = 'pending' TAKE 5
-```
-
-The same pattern covers prompts and resources — each pair handles list + read:
-
-```csharp
-.WithListPromptsHandler(async (ctx, ct) => { /* return ListPromptsResult */ })
-.WithGetPromptHandler(async (ctx, ct)   => { /* return GetPromptResult   */ })
-
-.WithListResourcesHandler(async (ctx, ct)  => { /* return ListResourcesResult  */ })
-.WithReadResourceHandler(async (ctx, ct)   => { /* return ReadResourceResult   */ })
-.WithListResourceTemplatesHandler(async (ctx, ct) => { /* return ListResourceTemplatesResult */ })
 ```
 
 ---
 
-### Prompts (list + get)
+### 6.3 Prompts (List + Get)
 
-A prompt is a named instruction template the user invokes by name. `WithListPromptsHandler` advertises what prompts exist and what arguments they take. `WithGetPromptHandler` receives the argument values and returns the rendered message(s) for the client to send to the model.
+A prompt is a named instruction template:
 
 ```csharp
 builder.Services
     .AddMcpServer()
-
-    // ── 1. Advertise available prompts and their parameters ──────────────────
     .WithListPromptsHandler(async (ctx, ct) =>
     {
         return new ListPromptsResult
         {
-            Prompts =
-            [
-                new Prompt
-                {
-                    Name        = "CreateBugReport",
-                    Description = "Generates a structured bug report and creates it in Plane",
-                    Arguments   =
-                    [
-                        new PromptArgument
-                        {
-                            Name        = "title",
-                            Description = "Short title for the bug",
-                            Required    = true
-                        },
-                        new PromptArgument
-                        {
-                            Name        = "steps",
-                            Description = "Steps to reproduce the bug",
-                            Required    = true
-                        }
-                    ]
-                },
-                new Prompt
-                {
-                    Name        = "SprintStandup",
-                    Description = "Summarises all in-progress work items as a standup update",
-                    Arguments   = []    // no parameters
+            Prompts = [
+                new Prompt {
+                    Name = "CreateBugReport",
+                    Description = "Generates a bug report",
+                    Arguments = [new PromptArgument { Name = "title", Description = "Title", Required = true }]
                 }
             ]
         };
     })
-
-    // ── 2. Render the prompt when the user invokes it ────────────────────────
     .WithGetPromptHandler(async (ctx, ct) =>
     {
-        var name = ctx.Params?.Name
-            ?? throw new McpException("Prompt name is required");
-
-        // ctx.Params.Arguments is IDictionary<string, string> (plain strings, not JsonElement)
+        var name = ctx.Params?.Name ?? throw new McpException("Prompt name required");
         var args = ctx.Params?.Arguments ?? new Dictionary<string, string>();
 
-        return name switch
+        if (name == "CreateBugReport")
         {
-            "CreateBugReport" => BuildBugReportPrompt(args),
-            "SprintStandup"   => await BuildStandupPromptAsync(planeApi, ct),
-            _                 => throw new McpException($"Unknown prompt: {name}")
-        };
+            return new GetPromptResult {
+                Messages = [
+                    new PromptMessage {
+                        Role = Role.User,
+                        Content = new TextContentBlock { Text = $"Create a bug in Plane named '{args["title"]}'." }
+                    }
+                ]
+            };
+        }
+        throw new McpException($"Unknown prompt: {name}");
     });
-
-// ── Prompt builders ──────────────────────────────────────────────────────────
-
-static GetPromptResult BuildBugReportPrompt(IDictionary<string, string> args)
-{
-    var title = args["title"];   // required — safe to index directly
-    var steps = args["steps"];
-
-    return new GetPromptResult
-    {
-        Description = "Creates a structured bug report in Plane",
-        Messages    =
-        [
-            new PromptMessage
-            {
-                Role    = Role.User,
-                Content = new TextContentBlock
-                {
-                    Text = $"""
-                        Create a bug report in Plane with the following details:
-                        Title: {title}
-                        Steps to reproduce:
-                        {steps}
-
-                        Look up the Bug state ID from plane://states, then call
-                        CreateWorkItem with the title, a formatted description,
-                        and that state ID.
-                        """
-                }
-            }
-        ]
-    };
-}
-
-static async Task<GetPromptResult> BuildStandupPromptAsync(PlaneApiService api, CancellationToken ct)
-{
-    // Fetch live data to embed in the prompt — the model receives current context
-    var workItemsJson = await api.GetWorkItemsAsync(ct);
-
-    return new GetPromptResult
-    {
-        Description = "Sprint standup summary",
-        Messages    =
-        [
-            new PromptMessage
-            {
-                Role    = Role.User,
-                Content = new TextContentBlock
-                {
-                    Text = $"""
-                        Here are the current work items from Plane:
-                        {workItemsJson}
-
-                        Summarise only the items whose state is "In Progress" or
-                        "In Review" as a bullet-point standup update. Group by
-                        assignee if that field is present.
-                        """
-                }
-            }
-        ]
-    };
-}
 ```
-
-**How the flow works:**
-
-```
-User picks:   "CreateBugReport" prompt in the client UI
-                  │
-                  ▼
-Client calls: prompts/list
-Server returns: prompt "CreateBugReport" with arguments ["title", "steps"]
-                  │
-                  ▼
-Client UI shows a form — user fills in title and steps
-                  │
-                  ▼
-Client calls: prompts/get  { name: "CreateBugReport", arguments: { "title": "...", "steps": "..." } }
-                  │
-                  ▼
-WithGetPromptHandler receives args["title"] and args["steps"]
-Returns rendered PromptMessage(s)
-                  │
-                  ▼
-Client sends those messages to the model — model calls CreateWorkItem tool
-```
-
-> **`Arguments` type difference**: in `WithGetPromptHandler`, `ctx.Params.Arguments` is `IDictionary<string, string>` (plain strings). In `WithCallToolHandler` it is `IDictionary<string, JsonElement>` (structured JSON). Prompts only ever receive simple string values; tools can receive any JSON type.
 
 ---
 
-### Resource templates
+### 6.4 Resource Templates
 
-Resources come in two flavours:
-
-| Type | Example URI | Handler |
-|---|---|---|
-| Static | `plane://states` | `WithListResourcesHandler` — fixed URI, known upfront |
-| Template | `plane://work-items/{id}` | `WithListResourceTemplatesHandler` — URI pattern, client fills in the variables |
-
-`WithListResourceTemplatesHandler` advertises URI patterns using [RFC 6570 URI Template](https://www.rfc-editor.org/rfc/rfc6570) syntax. The client constructs a real URI by substituting the `{variable}` slots, then calls `resources/read` with it. Your `WithReadResourceHandler` receives the fully-resolved URI and handles it.
+For resources with dynamic identifiers (e.g. `plane://work-items/{id}`), register templates:
 
 ```csharp
 builder.Services
     .AddMcpServer()
-
-    // ── Advertise the templates ──────────────────────────────────────────────
     .WithListResourceTemplatesHandler(async (ctx, ct) =>
     {
         return new ListResourceTemplatesResult
         {
-            ResourceTemplates =
-            [
-                new ResourceTemplate
-                {
+            ResourceTemplates = [
+                new ResourceTemplate {
                     UriTemplate = "plane://work-items/{id}",
-                    Name        = "Work Item by ID",
-                    Description = "Fetch a single Plane work item by its UUID",
-                    MimeType    = "application/json"
-                },
-                new ResourceTemplate
-                {
-                    UriTemplate = "plane://projects/{projectId}/work-items/{id}",
-                    Name        = "Work Item in Project",
-                    Description = "Fetch a work item scoped to a specific project"
+                    Name = "Work Item by ID",
+                    MimeType = "application/json"
                 }
             ]
         };
     })
-
-    // ── Handle the read once the client fills in the variables ───────────────
     .WithReadResourceHandler(async (ctx, ct) =>
     {
         var uri = ctx.Params?.Uri ?? throw new McpException("URI required");
-        // uri is the fully resolved string e.g. "plane://work-items/abc-123"
-
         if (uri.StartsWith("plane://work-items/"))
         {
-            // Range slice: takes everything after the prefix
-            // "plane://work-items/".Length = 19
-            // uri[19..]  →  "abc-123"
             var id = uri["plane://work-items/".Length..];
-
             var json = await planeApi.GetWorkItemAsync(id, ct);
-            return new ReadResourceResult
-            {
+            return new ReadResourceResult {
                 Contents = [new TextResourceContents { Uri = uri, Text = json, MimeType = "application/json" }]
             };
         }
-
-        throw new McpException($"Unknown resource URI: {uri}");
+        throw new McpException("Unknown resource");
     });
 ```
 
-**How the flow works:**
-
-```
-Client asks:  "what's in work item abc-123?"
-                  │
-                  ▼
-Client calls: resources/templates/list
-Server returns: "plane://work-items/{id}"
-                  │
-                  ▼
-Client fills template: plane://work-items/abc-123
-Client calls: resources/read  { uri: "plane://work-items/abc-123" }
-                  │
-                  ▼
-WithReadResourceHandler receives uri = "plane://work-items/abc-123"
-Extracts id = "abc-123"  via  uri["plane://work-items/".Length..]
-Calls Plane API, returns JSON
-```
-
-> **Note**: when using the attribute approach (`[McpServerResource(UriTemplate = "...")]`), templates are registered automatically — `WithListResourceTemplatesHandler` is only needed when you are using the low-level handler approach instead of attributes.
-
 ---
 
-### Scaling handlers — avoiding the giant `switch`
+### 6.5 Scaling Handlers (Strategy Pattern)
 
-The `WithReadResourceHandler` examples above match URIs with `if`/`switch`. That works for three resources; with thirty it becomes an unmaintainable wall where every new resource means editing the same method. The fix is the strategy pattern: one small class per resource, discovered via DI, and a dispatcher that picks the right one.
-
-Each handler declares what it can handle and how to handle it:
+Avoid a massive `switch` statement in low-level handlers by using the **Strategy Pattern**:
 
 ```csharp
 public interface IMcpResourceHandler
 {
-    // The prefix, exact URI, or template pattern this class handles
     string UriPattern { get; }
-
-    // Checks if this handler is responsible for the incoming URI
     bool CanHandle(string uri);
-
-    // Executes the actual data retrieval logic
     Task<ReadResourceResult> HandleAsync(string uri, CancellationToken ct);
 }
-```
 
-One class per resource — each with its own dependencies, each independently testable:
-
-```csharp
-// ── Exact-URI handler ────────────────────────────────────────────────────────
-public class StatesResourceHandler : IMcpResourceHandler
-{
-    private readonly PlaneApiService _planeApi;
-
-    public StatesResourceHandler(PlaneApiService planeApi) => _planeApi = planeApi;
-
-    public string UriPattern => "plane://states";
-
-    public bool CanHandle(string uri) => uri == UriPattern;
-
-    public async Task<ReadResourceResult> HandleAsync(string uri, CancellationToken ct)
-    {
-        var json = await _planeApi.GetStatesAsync(ct);
-        return new ReadResourceResult
-        {
-            Contents = [new TextResourceContents
-            {
-                Uri = uri, Text = json, MimeType = "application/json"
-            }]
-        };
-    }
-}
-
-// ── Prefix/template handler ──────────────────────────────────────────────────
-public class WorkItemResourceHandler : IMcpResourceHandler
-{
-    private readonly PlaneApiService _planeApi;
-
-    public WorkItemResourceHandler(PlaneApiService planeApi) => _planeApi = planeApi;
-
-    public string UriPattern => "plane://work-items/{id}";
-
-    // Matches plane://work-items/<anything-non-empty>
-    public bool CanHandle(string uri) =>
-        uri.StartsWith("plane://work-items/") &&
-        uri.Length > "plane://work-items/".Length;
-
-    public async Task<ReadResourceResult> HandleAsync(string uri, CancellationToken ct)
-    {
-        var id = uri["plane://work-items/".Length..];
-        var json = await _planeApi.GetWorkItemAsync(id, ct);
-        return new ReadResourceResult
-        {
-            Contents = [new TextResourceContents
-            {
-                Uri = uri, Text = json, MimeType = "application/json"
-            }]
-        };
-    }
-}
-```
-
-Register every handler under the same interface, then the dispatcher shrinks to a lookup — it never changes again, no matter how many resources you add:
-
-```csharp
-// ── DI registration — adding a resource = adding one line here ──────────────
+// Register strategy classes in DI
 builder.Services.AddSingleton<IMcpResourceHandler, StatesResourceHandler>();
 builder.Services.AddSingleton<IMcpResourceHandler, WorkItemResourceHandler>();
-// ...or auto-register every implementation in the assembly with Scrutor:
-// builder.Services.Scan(s => s.FromAssemblyOf<IMcpResourceHandler>()
-//     .AddClasses(c => c.AssignableTo<IMcpResourceHandler>())
-//     .AsImplementedInterfaces().WithSingletonLifetime());
 
 builder.Services
     .AddMcpServer()
     .WithReadResourceHandler(async (ctx, ct) =>
     {
         var uri = ctx.Params?.Uri ?? throw new McpException("URI required");
-
-        // Resolve ALL registered handlers and pick the one that claims this URI
         var handlers = ctx.Services!.GetRequiredService<IEnumerable<IMcpResourceHandler>>();
-
         var handler = handlers.FirstOrDefault(h => h.CanHandle(uri))
-            ?? throw new McpException($"Unknown resource URI: {uri}");
-
+            ?? throw new McpException($"Unknown resource: {uri}");
         return await handler.HandleAsync(uri, ct);
     });
 ```
 
-**How the flow works:**
+---
 
-```
-Client calls: resources/read  { uri: "plane://work-items/abc-123" }
-                  │
-                  ▼
-Dispatcher asks each handler: CanHandle(uri)?
-  StatesResourceHandler    →  false  (uri != "plane://states")
-  WorkItemResourceHandler  →  true   (starts with "plane://work-items/")
-                  │
-                  ▼
-WorkItemResourceHandler.HandleAsync extracts id = "abc-123"
-Calls Plane API, returns ReadResourceResult
-```
+### 6.6 Rich Content Types (Images, Audio, Binary)
 
-The `UriPattern` property doubles as the advertisement source — `WithListResourcesHandler` / `WithListResourceTemplatesHandler` can build their result lists from the same registered handlers, so the list and read sides can never drift apart:
+MCP results support multiple content blocks:
+* **Images (`ImageContentBlock`)**: Return base64-encoded images.
+* **Audio (`AudioContentBlock`)**: Return base64-encoded audio.
+* **Binary Resources (`BlobResourceContents`)**: For non-textual files like PDF, ZIP, or PNG.
 
 ```csharp
-.WithListResourceTemplatesHandler(async (ctx, ct) =>
+// Image content block from a tool
+return new CallToolResult
 {
-    var handlers = ctx.Services!.GetRequiredService<IEnumerable<IMcpResourceHandler>>();
-    return new ListResourceTemplatesResult
-    {
-        ResourceTemplates = handlers
-            .Select(h => new ResourceTemplate { UriTemplate = h.UriPattern })
-            .ToList()
-    };
-})
+    Content = [
+        new TextContentBlock { Text = "Burndown chart:" },
+        new ImageContentBlock { Data = Convert.ToBase64String(pngBytes), MimeType = "image/png" }
+    ]
+};
 ```
-
-> **Note**: the same pattern applies to tools and prompts — an `IMcpToolHandler` with `string Name` + `HandleAsync(args, ct)` replaces the `switch` in `WithCallToolHandler`, and an `IMcpPromptHandler` does the same for `WithGetPromptHandler`. If handler order matters (overlapping prefixes), register the most specific handlers first or add a `Priority` property.
 
 ---
 
-### Returning more than text — content block types
+### 6.7 Cursor-based Pagination
 
-Every example so far returns `TextContentBlock` / `TextResourceContents`, but MCP results are arrays of content blocks and text is only one kind. Tools and prompts can return images and audio; resources can return raw binary. Which blocks the client actually renders depends on the client (Claude, Inspector, etc.), but the protocol supports all of these.
-
-#### Images from tools (`ImageContentBlock`)
-
-If a tool generates a chart, captures a screenshot, or processes an image, return it directly as a base64-encoded string — no need to write it to disk and hand back a path:
-
-```csharp
-.WithCallToolHandler(async (ctx, ct) =>
-{
-    // e.g. render a burndown chart for the current sprint
-    byte[] pngBytes = await chartService.RenderBurndownPngAsync(ct);
-
-    return new CallToolResult
-    {
-        Content =
-        [
-            new ImageContentBlock
-            {
-                Data     = Convert.ToBase64String(pngBytes),  // base64, no data: prefix
-                MimeType = "image/png"
-            }
-        ]
-    };
-});
-```
-
-#### Audio from tools (`AudioContentBlock`)
-
-Same shape as images — base64 data plus a mime type. Useful for TTS output, recorded notifications, or any audio a tool produces:
-
-```csharp
-byte[] wavBytes = await ttsService.SynthesizeAsync("Sprint standup summary…", ct);
-
-return new CallToolResult
-{
-    Content =
-    [
-        new AudioContentBlock
-        {
-            Data     = Convert.ToBase64String(wavBytes),
-            MimeType = "audio/wav"   // or audio/mpeg, audio/ogg…
-        }
-    ]
-};
-```
-
-#### Binary resources (`BlobResourceContents`)
-
-For `ReadResourceResult`, when the resource is not text (a PDF export, a ZIP, an image file), use `BlobResourceContents` instead of `TextResourceContents`:
-
-```csharp
-.WithReadResourceHandler(async (ctx, ct) =>
-{
-    var uri = ctx.Params?.Uri ?? throw new McpException("URI required");
-
-    // e.g. plane://exports/sprint-report.pdf
-    byte[] pdfBytes = await exportService.GetSprintReportAsync(ct);
-
-    return new ReadResourceResult
-    {
-        Contents =
-        [
-            new BlobResourceContents
-            {
-                Uri      = uri,
-                Blob     = Convert.ToBase64String(pdfBytes),  // base64-encoded binary
-                MimeType = "application/pdf"
-            }
-        ]
-    };
-});
-```
-
-#### Returning `ReadResourceResult` directly (attribute-based resources)
-
-The low-level handler above always builds a `ReadResourceResult` by hand — but attribute-based resources (the approach this project uses in `PlaneResources.cs`) don't have to. A `[McpServerResource]` method can simply return a `string`, and the framework wraps it in a `TextResourceContents` with a text mime type automatically:
-
-```csharp
-// Framework does the wrapping — fine for JSON/text
-[McpServerResource(UriTemplate = "plane://work-items/{id}")]
-public static async Task<string> GetWorkItem(PlaneApiService api, string id, CancellationToken ct)
-    => await api.GetWorkItemAsync(id, ct);
-```
-
-Return a `ReadResourceResult` directly instead when the default wrapping is wrong — i.e. when you need control over anything besides the text itself:
-
-- **Binary content** — a `string` return can only ever become `TextResourceContents`; PDFs, images, and archives need `BlobResourceContents`.
-- **An explicit `MimeType`** — so the client knows to render `application/json` vs `application/pdf` vs `image/png` rather than treating everything as plain text.
-- **An explicit `Uri`** — e.g. echoing back the fully-resolved template URI.
-- **Multiple `Contents` entries** — one read returning several files (say, a report plus its raw data).
-
-```csharp
-[McpServerResource(UriTemplate = "plane://attachments/{id}")]
-public static ReadResourceResult GetAttachment(string id) => new()
-{
-    Contents = [new BlobResourceContents
-    {
-        Uri = $"plane://attachments/{id}",
-        MimeType = "application/pdf",
-        Blob = Convert.ToBase64String(File.ReadAllBytes($"/cache/{id}.pdf"))
-    }]
-};
-```
-
-Rule of thumb: return `string` for textual data where the defaults are fine (this project's resources all qualify); return `ReadResourceResult` the moment the content is binary or the metadata matters.
-
-#### Mixing blocks in one result
-
-`Content` is an array — one tool call can return text *and* an image together, e.g. a summary paragraph plus the chart it describes:
-
-```csharp
-return new CallToolResult
-{
-    Content =
-    [
-        new TextContentBlock  { Text = "Sprint velocity is trending down 12% — chart attached." },
-        new ImageContentBlock { Data = chartBase64, MimeType = "image/png" }
-    ]
-};
-```
-
-#### Embedding vs linking resources (`EmbeddedResourceBlock` / `ResourceLinkBlock`)
-
-A tool result can carry a whole resource two ways. **Embed** it when the client should get the bytes right now, in-band:
-
-```csharp
-return new CallToolResult
-{
-    Content =
-    [
-        new TextContentBlock { Text = "Export complete — report attached." },
-        new EmbeddedResourceBlock
-        {
-            Resource = new BlobResourceContents
-            {
-                Uri      = "plane://exports/sprint-report.pdf",
-                MimeType = "application/pdf",
-                Blob     = Convert.ToBase64String(pdfBytes)
-            }
-        }
-    ]
-};
-```
-
-**Link** it when the payload is large or the client may not need it — return just the URI and let the client decide whether to follow up with `resources/read`:
-
-```csharp
-return new CallToolResult
-{
-    Content =
-    [
-        new TextContentBlock { Text = "Export complete." },
-        new ResourceLinkBlock
-        {
-            Uri         = "plane://exports/sprint-report.pdf",
-            Name        = "sprint-report.pdf",
-            Description = "PDF export of the current sprint",
-            MimeType    = "application/pdf"
-        }
-    ]
-};
-```
-
-Embedding costs bandwidth once, unconditionally; linking costs a second round-trip only if the client actually wants the bytes. For anything beyond a few hundred KB, link.
-
-#### Structured content — machine-readable results
-
-`Content` blocks are for *display*; `CallToolResult` also has a `StructuredContent` property (a `JsonNode`) for *data*. A client (or its LLM) can parse structured content reliably instead of regexing a text blob, and the tool can advertise an **output schema** so the client knows the shape in advance:
-
-```csharp
-return new CallToolResult
-{
-    // Human/LLM-readable fallback — spec recommends always including it
-    Content = [new TextContentBlock { Text = "3 open bugs, oldest is 12 days" }],
-
-    // Machine-readable payload, validated against the tool's outputSchema
-    StructuredContent = new JsonObject
-    {
-        ["openBugs"]     = 3,
-        ["oldestAgeDays"] = 12
-    }
-};
-```
-
-With attribute-based tools you rarely build this by hand — set `UseStructuredContent = true` and return a typed object; the framework serializes it into `StructuredContent` *and* generates the `outputSchema` from the type:
-
-```csharp
-public record BugStats(int OpenBugs, int OldestAgeDays);
-
-[McpServerTool(UseStructuredContent = true)]
-public static async Task<BugStats> GetBugStats(PlaneApiService api, CancellationToken ct)
-    => await ComputeStatsAsync(api, ct);
-```
-
-#### Signalling failure (`IsError`)
-
-Tool *execution* failures should not be protocol errors — a protocol-level `McpException` tells the client "the call itself was malformed", while `IsError = true` tells it "the call worked, the tool failed", which lets the LLM see the error text and self-correct (retry, fix arguments, try another tool):
-
-```csharp
-return new CallToolResult
-{
-    IsError = true,
-    Content = [new TextContentBlock { Text = "Plane API returned 404: work item not found." }]
-};
-```
-
-This is the low-level equivalent of what `PlaneTools.cs` does by catching exceptions and returning an error string — with the added benefit that the client can distinguish failure results programmatically instead of pattern-matching the text.
-
-#### Content blocks from attribute-based tools
-
-Just like resources (previous section), `[McpServerTool]` methods don't have to return `CallToolResult` — the framework converts common return types automatically:
-
-| Return type | Becomes |
-|---|---|
-| `string` | One `TextContentBlock` |
-| `AIContent` / `IEnumerable<AIContent>` (e.g. `DataContent` with image bytes) | Corresponding content block(s) |
-| Any other object | JSON-serialized into a `TextContentBlock` (and `StructuredContent`, when `UseStructuredContent = true`) |
-| `CallToolResult` | Used as-is — full control (mixed blocks, `IsError`, `StructuredContent`) |
-
-So the image example above can also be written without touching the low-level handler API:
-
-```csharp
-[McpServerTool]
-public static async Task<DataContent> RenderBurndownChart(ChartService charts, CancellationToken ct)
-{
-    byte[] png = await charts.RenderBurndownPngAsync(ct);
-    return new DataContent(png, "image/png");   // Microsoft.Extensions.AI type
-}
-```
-
-#### Cheat sheet — what each result type accepts
-
-| Result type | Content class | Purpose | Key properties |
-|---|---|---|---|
-| `CallToolResult` / `GetPromptResult` | `TextContentBlock` | Text or markdown | `Text` |
-| | `ImageContentBlock` | Generated/processed images | `Data` (base64), `MimeType` |
-| | `AudioContentBlock` | Audio clips (e.g. TTS output) | `Data` (base64), `MimeType` |
-| | `EmbeddedResourceBlock` | Inline a full resource (text or blob) in the result | `Resource` (`TextResourceContents` / `BlobResourceContents`) |
-| | `ResourceLinkBlock` | Point at a resource by URI without embedding its bytes | `Uri`, `Name`, `Description`, `MimeType` |
-| `ReadResourceResult` | `TextResourceContents` | Textual files (JSON, CSV, code) | `Uri`, `Text`, `MimeType` |
-| | `BlobResourceContents` | Binary files (PDFs, images, archives) | `Uri`, `Blob` (base64), `MimeType` |
-
-Beyond the `Content` array, `CallToolResult` also carries `StructuredContent` (machine-readable `JsonNode`, paired with the tool's `outputSchema`) and `IsError` (execution failed, but the call was valid — lets the LLM read the error and self-correct).
-
-> **Note**: base64 inflates payload size by ~33% and the whole result travels through the JSON-RPC channel, so keep binary payloads reasonably small. For large files, prefer `ResourceLinkBlock` — return the URI and let the client fetch it via `resources/read` only if it needs it. Always set `MimeType` on image/blob blocks; clients rely on it to decide how to render the data.
-
----
-
-### Cursor pagination
-
-When a server exposes many tools (or resources/prompts), returning them all in one `tools/list` response gets expensive. MCP list endpoints support pagination: the server returns a page plus an opaque `NextCursor` string; the client passes that string back as `ctx.Params.Cursor` to fetch the next page. A `null` cursor means "no more pages".
-
-The cursor is **opaque to the client** — it never parses it, just echoes it back. The server decides what it encodes. Here it's a base64-encoded JSON payload holding the next start index:
-
-```csharp
-using System.Text.Json;
-
-public interface IConfigurationService
-{
-    Task<(List<Tool> Tools, string? NextCursor)> GetToolsPageAsync(
-        string? currentCursor, int pageSize, CancellationToken ct);
-}
-
-public class ConfigurationService : IConfigurationService
-{
-    // The complete master list of tools
-    private readonly List<Tool> _allTools;
-
-    public ConfigurationService(List<Tool> allTools)
-    {
-        _allTools = allTools;
-    }
-
-    public Task<(List<Tool> Tools, string? NextCursor)> GetToolsPageAsync(
-        string? currentCursor,
-        int pageSize,
-        CancellationToken ct)
-    {
-        int startIndex = 0;
-
-        // ── 1. Decode the incoming cursor (if any) ───────────────────────────
-        if (!string.IsNullOrEmpty(currentCursor))
-        {
-            try
-            {
-                // The cursor is just a base64-encoded JSON payload with an index
-                var decodedBytes = Convert.FromBase64String(currentCursor);
-                var cursorData = JsonSerializer.Deserialize<CursorPayload>(decodedBytes);
-                if (cursorData != null)
-                {
-                    startIndex = cursorData.NextIndex;
-                }
-            }
-            catch
-            {
-                // Malformed cursor: either throw McpException or
-                // safely fall back to the first page
-                startIndex = 0;
-            }
-        }
-
-        // ── 2. Slice out the current page ────────────────────────────────────
-        var pageTools = _allTools
-            .Skip(startIndex)
-            .Take(pageSize)
-            .ToList();
-
-        // ── 3. Build the next cursor only if more tools remain ───────────────
-        int nextIndex = startIndex + pageTools.Count;
-        string? nextCursor = null;
-
-        if (nextIndex < _allTools.Count)
-        {
-            var payload = new CursorPayload { NextIndex = nextIndex };
-            var jsonString = JsonSerializer.Serialize(payload);
-
-            // Base64-encode so the cursor is an opaque string to the client
-            nextCursor = Convert.ToBase64String(
-                System.Text.Encoding.UTF8.GetBytes(jsonString));
-        }
-
-        // ── 4. Return the page and the cursor for the next call ─────────────
-        return Task.FromResult((pageTools, nextCursor));
-    }
-
-    // Internal DTO holding the cursor state
-    private class CursorPayload
-    {
-        public int NextIndex { get; set; }
-    }
-}
-```
-
-Wire it into `WithListToolsHandler` — read `ctx.Params.Cursor`, return `NextCursor` on the result:
+MCP list endpoints support pagination via `Cursor` / `NextCursor` strings:
 
 ```csharp
 builder.Services
     .AddMcpServer()
     .WithListToolsHandler(async (ctx, ct) =>
     {
-        var configService = ctx.Services!.GetRequiredService<IConfigurationService>();
+        var currentCursor = ctx.Params?.Cursor; // Null on first call
+        var (tools, nextCursor) = await configService.GetToolsPageAsync(currentCursor, 25, ct);
 
-        var (tools, nextCursor) = await configService.GetToolsPageAsync(
-            currentCursor: ctx.Params?.Cursor,   // null on the first call
-            pageSize: 25,
-            ct);
-
-        return new ListToolsResult
-        {
-            Tools      = tools,
-            NextCursor = nextCursor   // null = last page, client stops asking
-        };
+        return new ListToolsResult { Tools = tools, NextCursor = nextCursor };
     });
 ```
 
-**How the flow works:**
-
-```
-Client calls: tools/list  { }                          (no cursor — first page)
-                  │
-                  ▼
-Server:  startIndex = 0, returns tools 0–24
-         NextCursor = base64({"NextIndex":25})
-                  │
-                  ▼
-Client calls: tools/list  { cursor: "eyJOZXh0SW5kZXgiOjI1fQ==" }
-                  │
-                  ▼
-Server:  decodes cursor → startIndex = 25, returns tools 25–49
-         no tools remain → NextCursor = null
-                  │
-                  ▼
-Client sees NextCursor = null — stops paginating
-```
-
-> **Note**: the same `Cursor`/`NextCursor` pattern applies to `WithListResourcesHandler`, `WithListPromptsHandler`, and `WithListResourceTemplatesHandler` — every MCP list endpoint is paginated the same way. Never let clients construct cursors themselves; treat a cursor from a previous response as the only valid input.
-
 ---
 
-### Resource subscriptions
+### 6.8 Resource Subscriptions
 
-Lets clients subscribe to a resource URI and receive a server-push notification when that data changes. The client sends `resources/subscribe`, the server registers the URI, and when the underlying data changes the server sends `notifications/resources/updated` — the client re-fetches the resource automatically.
+Allows clients to subscribe to updates. When data changes, push a notification:
 
 ```csharp
-// A simple in-memory subscription registry
-var subscriptions = new ConcurrentHashSet<string>();
-
 builder.Services
     .AddMcpServer()
-    .WithSubscribeToResourcesHandler(async (ctx, ct) =>
-    {
-        var uri = ctx.Params?.Uri
-            ?? throw new McpException("URI is required");
-
-        subscriptions.Add(uri);
-        logger.LogInformation("Client subscribed to {Uri}", uri);
-        return new EmptyResult();
-    })
-    .WithUnsubscribeFromResourcesHandler(async (ctx, ct) =>
-    {
-        var uri = ctx.Params?.Uri ?? string.Empty;
-        subscriptions.TryRemove(uri);
+    .WithSubscribeToResourcesHandler(async (ctx, ct) => {
+        subscriptions.Add(ctx.Params!.Uri);
         return new EmptyResult();
     });
-```
 
-Push the notification from a background service whenever the data actually changes (e.g., after a successful `CreateWorkItem` call):
-
-```csharp
-// Inject IMcpServer into your background service or tool handler
-public class WorkItemChangeNotifier(IMcpServer mcpServer)
-{
-    public async Task NotifyWorkItemsChangedAsync(CancellationToken ct)
-    {
-        // Send to all connected clients that subscribed to this URI
-        await mcpServer.SendNotificationAsync(
-            "notifications/resources/updated",
-            new { uri = "plane://work-items" },
-            ct);
-    }
-}
-```
-
-Wire the notifier into `PlaneTools` so every successful create/update/delete triggers a push:
-
-```csharp
-[McpServerTool, Description("Creates a new Plane work item")]
-public static async Task<string> CreateWorkItem(
-    PlaneApiService api,
-    WorkItemChangeNotifier notifier,
-    ILogger<PlaneTools> logger,
-    string name, string description, string stateId,
-    CancellationToken ct)
-{
-    var result = await api.CreateWorkItemAsync(name, description, stateId, ct);
-    await notifier.NotifyWorkItemsChangedAsync(ct);  // push update to subscribers
-    return result;
-}
+// Push notification when resources are updated:
+await mcpServer.SendNotificationAsync("notifications/resources/updated", new { uri = "plane://work-items" }, ct);
 ```
 
 ---
 
-### Completion handler
+### 6.9 Completion Handlers (Autocomplete)
 
-Provides autocomplete suggestions for prompt or resource argument values. The MCP client calls this as the user types — before the prompt or tool is actually invoked.
+Provides autocomplete suggestions as the user types arguments:
 
 ```csharp
 builder.Services
     .AddMcpServer()
     .WithCompleteHandler(async (ctx, ct) =>
     {
-        // ctx.Params.Ref.Type is "ref/prompt" or "ref/resource"
-        // ctx.Params.Ref.Name is the prompt or resource name
-        // ctx.Params.Argument.Name is the parameter being completed
-        // ctx.Params.Argument.Value is what the user has typed so far
+        var refName = ctx.Params?.Ref.Name;
+        var argName = ctx.Params?.Argument.Name;
+        var partial = ctx.Params?.Argument.Value;
 
-        var refName  = ctx.Params?.Ref.Name ?? string.Empty;
-        var argName  = ctx.Params?.Argument.Name ?? string.Empty;
-        var partial  = ctx.Params?.Argument.Value ?? string.Empty;
-
-        // Return state-name suggestions for the CreateBugReport "stateId" parameter
         if (refName == "CreateBugReport" && argName == "stateId")
         {
-            var states = await planeApi.GetStatesAsync(ct);
-
-            var matches = states
-                .Where(s => s.Name.StartsWith(partial, StringComparison.OrdinalIgnoreCase))
-                .Select(s => s.Id)   // return the UUID so the model can pass it directly
-                .ToList();
-
-            return new CompleteResult
-            {
-                Completion = new Completion { Values = matches, HasMore = false }
-            };
+            var matches = await planeApi.GetStateMatchesAsync(partial, ct);
+            return new CompleteResult { Completion = new Completion { Values = matches, HasMore = false } };
         }
-
-        // Fallback — no suggestions for other parameters
-        return new CompleteResult
-        {
-            Completion = new Completion { Values = [] }
-        };
+        return new CompleteResult { Completion = new Completion { Values = [] } };
     });
 ```
 
 ---
 
-### Filters
+### 6.10 Middleware Filters (Auth, Tracing)
 
-Middleware that intercepts every MCP message or request. Useful for cross-cutting concerns like auth, tracing, or rate limiting. Filters are registered as DI services so constructor injection works normally.
-
-**Message filter** — runs on every inbound message (requests + one-way notifications):
-
-```csharp
-builder.Services
-    .AddMcpServer()
-    .WithMessageFilters(f => f.Add<TracingMessageFilter>());
-
-public class TracingMessageFilter(ILogger<TracingMessageFilter> logger) : IMcpMessageFilter
-{
-    public async Task OnMessageAsync(IMcpMessageFilterContext ctx, Func<Task> next)
-    {
-        var sw = Stopwatch.StartNew();
-        logger.LogDebug("→ MCP {Method}", ctx.Message.Method);
-
-        await next();   // call the next filter or the actual handler
-
-        logger.LogDebug("← MCP {Method} in {Ms}ms", ctx.Message.Method, sw.ElapsedMilliseconds);
-    }
-}
-```
-
-**Request filter** — runs only on requests that expect a response (not fire-and-forget notifications). Use this for auth checks so you can reject with an error before the handler runs:
+Implement cross-cutting logic using DI-resolved filters:
+* **`IMcpMessageFilter`**: Intercepts all inbound messages (requests + notifications).
+* **`IMcpRequestFilter`**: Intercepts requests that expect a response.
 
 ```csharp
 builder.Services
@@ -1684,25 +1205,17 @@ builder.Services
 
 public class ApiKeyRequestFilter(IConfiguration config) : IMcpRequestFilter
 {
-    private readonly string? _expectedKey = config["McpAccessKey"];
-
     public async Task OnRequestAsync(IMcpRequestFilterContext ctx, Func<Task> next)
     {
-        // Only guard write operations; allow reads through
-        if (ctx.Request.Method is "tools/call" or "prompts/get")
+        if (ctx.Request.Method == "tools/call")
         {
-            var providedKey = ctx.Request.Params
-                ?.RootElement.GetProperty("_meta")
-                .GetProperty("x-mcp-key")
-                .GetString();
-
-            if (providedKey != _expectedKey)
+            var key = ctx.Request.Params?.RootElement.GetProperty("_meta").GetProperty("x-mcp-key").GetString();
+            if (key != config["McpAccessKey"])
             {
-                ctx.Abort(new McpException("Unauthorized: invalid MCP key"));
-                return;                 // do NOT call next() after Abort
+                ctx.Abort(new McpException("Unauthorized"));
+                return;
             }
         }
-
         await next();
     }
 }
@@ -1710,382 +1223,182 @@ public class ApiKeyRequestFilter(IConfiguration config) : IMcpRequestFilter
 
 ---
 
-### MCP protocol-level logging
+### 6.11 Protocol-Level Logging Control
 
-Lets the connected client dynamically raise or lower the server's log verbosity at runtime via the MCP protocol itself. This is separate from the `LogLevel` set at host startup — it lets a developer bump verbosity for a single debug session without restarting.
+Let clients dynamically control server log verbosity via JSON-RPC:
 
 ```csharp
-// Keep a mutable minimum level that the handler can flip at runtime
-var logLevelSwitch = new LoggingLevelSwitch(LogEventLevel.Information); // Serilog example
-
 builder.Services
-    .AddSingleton(logLevelSwitch)
     .AddMcpServer()
     .WithSetLoggingLevelHandler(async (ctx, ct) =>
     {
-        // MCP level string → .NET LogLevel
-        var mcpLevel = ctx.Params?.Level ?? "info";
-
-        logLevelSwitch.MinimumLevel = mcpLevel switch
-        {
-            "debug"   => LogEventLevel.Debug,
-            "info"    => LogEventLevel.Information,
-            "warning" => LogEventLevel.Warning,
-            "error"   => LogEventLevel.Error,
-            _         => LogEventLevel.Information
-        };
-
-        logger.LogInformation("Log level changed to {Level} by MCP client", mcpLevel);
+        var level = ctx.Params?.Level ?? "info";
+        // Modify your logging framework level switch here
         return new EmptyResult();
     });
 ```
 
-If you're using the default `Microsoft.Extensions.Logging` without Serilog, swap the switch for a custom `ILoggerProvider` that wraps a `LogLevel` field you update from the handler.
-
 ---
 
-### Stream transport
+### 6.12 Custom Stream Transports (TCP, Named Pipes)
 
-Use when you already have a pair of raw `Stream` objects — a TCP socket, named pipe, WebSocket, in-process `Pipe`, etc. — and want to skip the stdio wiring.
-
-```csharp
-.WithStreamServerTransport(inputStream, outputStream)
-```
-
-**TCP socket example** — accept one client connection and serve it over the raw socket stream:
+Skip Standard I/O streams and bind to raw TCP sockets or Named Pipes:
 
 ```csharp
+// TCP Socket Host Example
 var listener = new TcpListener(IPAddress.Loopback, 9000);
 listener.Start();
-
-Console.Error.WriteLine("Waiting for MCP client on tcp://127.0.0.1:9000 ...");
 using var client = await listener.AcceptTcpClientAsync();
-var stream = client.GetStream();   // NetworkStream is both readable and writable
-
-var builder = Host.CreateApplicationBuilder(args);
-builder.Services
-    .AddSingleton<PlaneApiService>()
-    .AddMcpServer()
-    .WithStreamServerTransport(stream, stream)  // same stream for in and out
-    .WithToolsFromAssembly(typeof(PlaneTools).Assembly);
-
-await builder.Build().RunAsync();
-```
-
-**Named pipe example** — useful for inter-process communication on the same machine:
-
-```csharp
-await using var pipe = new NamedPipeServerStream(
-    "plane-mcp",
-    PipeDirection.InOut,
-    maxNumberOfServerInstances: 1,
-    transmissionMode: PipeTransmissionMode.Byte,
-    options: PipeOptions.Asynchronous);
-
-await pipe.WaitForConnectionAsync();
+var stream = client.GetStream();
 
 builder.Services
     .AddMcpServer()
-    .WithStreamServerTransport(pipe, pipe);
+    .WithStreamServerTransport(stream, stream);
 ```
 
 ---
 
-## Tools vs. Resources Across Clients
+## 7. Client Behavior & Advanced Configuration Reference
 
-State IDs are exposed as the `plane://states` **resource**, not a tool. How an agent reaches that resource depends on the **client**, not the model's intelligence:
+### 7.1 Tools vs. Resources Across Clients
 
-- **Claude Code** wraps resource-reading in a tool (`ReadMcpResourceTool`), so its agent loop can fetch `plane://states` autonomously and resolve a `stateId` on its own.
-- **VS Code Copilot (agent mode)** does *not* auto-invoke MCP resources — it only auto-invokes **tools**. Resources must be attached manually as context: in the Chat input click **Add Context (📎) → MCP Resources… → `plane-mcp-server` → "All States"**, then prompt. Without this, Copilot can't resolve the `stateId` and may fall back to running the server from the terminal (avoid — it puts the API key on the command line and won't work anyway, since the server is a stdio JSON-RPC loop, not a CLI).
+How an LLM accesses resources depends heavily on the client framework:
+* **Claude Code**: Wraps resource reads inside a built-in tool (`ReadMcpResourceTool`), enabling Claude to fetch `plane://states` autonomously.
+* **VS Code Copilot**: Does **not** auto-invoke resources. You must manually attach the resource context using the **Add Context (📎) → MCP Resources** menu.
 
-For client-agnostic access, expose state lookup as a **tool** (e.g. `list_states`) so any client can call it without depending on resource support.
-
----
-
-## MCP Sampling: `Text`, `Annotations`, and `Meta`
-
-Sampling is the server asking the **client's** LLM to generate something (`AutoDescribeWorkItem` uses it via `McpServer.SampleAsync`). Each message you send or receive is built from **content blocks** (`TextContentBlock`, `ImageContentBlock`, …). Every content block carries three fields worth understanding:
-
-| Field | Who reads it | Shown on screen? | Purpose |
-|---|---|---|---|
-| `Text` | the LLM | ✅ yes (it *is* the prompt) | The actual instruction/content sent to the model. |
-| `Annotations` | the **client app's logic** | maybe (client decides) | Hints about *how* to treat the content — audience, priority, freshness. |
-| `Meta` (`_meta`) | **any code that inspects the message** (client, proxy, inspector) | ❌ never — raw data | Free-form app-specific metadata that rides along the wire. Not defined by the MCP spec. |
-
-Direction matters: a server-issued `SampleAsync` request flows **server → client**, so anything the server puts in `Annotations`/`Meta` is only useful to something on the **client** side (or a proxy/inspector in between). Off-the-shelf clients (Claude Desktop, Claude Code) ignore `_meta` — it only becomes useful when you control the client (like `dotnet-mcp-starter-client`) and read it in your own `SamplingHandler`.
-
-### `Text` — the prompt itself
-
-```csharp
-new TextContentBlock
-{
-    Text = $"Write a concise 2-sentence description for a software work item titled: \"{name}\". " +
-           "Focus on what needs to be done and why. No bullet points."
-}
-```
-
-This is the only required field. For a single-message sampling call (like `AutoDescribeWorkItem`), it's usually the *only* field you need — leave `Annotations` and `Meta` `null`.
-
-### `Annotations` — hints to the client
-
-An optional object with three optional fields:
-
-| Field | Meaning | Example value |
-|---|---|---|
-| `Audience` | Who the content is for — `Role.User`, `Role.Assistant`, or both | `[Role.Assistant]` = model-only, don't show the user |
-| `Priority` | Importance `0.0`–`1.0` — used when the client must trim context | `1.0` = must-keep, `0.2` = drop first |
-| `LastModified` | When the content was last changed | timestamp of a source document |
-
-They are **hints, not rules** — the client decides whether to honor them.
-
-**Example use cases (in this project):**
-
-- **`Audience`** — you add a *second* message giving the model background (project coding style, existing item titles) that must never be shown to the user. Tag that block `Audience = [Role.Assistant]`; keep the main instruction `[Role.User]`.
-- **`Priority`** — you send the main instruction plus two optional context blocks. On a client with a small context window, mark the extras `Priority = 0.2` so they're dropped before the instruction (`Priority = 1.0`).
-- **`LastModified`** — you feed the *existing* work-item description in for a rewrite; stamp it with `LastModified` so the client knows whether it's current or stale.
-
-```csharp
-new TextContentBlock
-{
-    Text = existingDescription,
-    Annotations = new()
-    {
-        Audience = [Role.Assistant],
-        Priority = 0.3f,
-        LastModified = DateTimeOffset.UtcNow,
-    }
-}
-```
-
-### `Meta` (`_meta`) — machine-readable tag, never displayed
-
-`Meta` produces **no logs or UI by itself** — it's an invisible sticker on the message. It's only useful if the *receiving* side reads it. Since sampling flows server → client, the server's `Meta` is read by the **client** (or a proxy/MCP Inspector in the middle), never by the server. For server-side tracing, use `ILogger` instead — `Meta` is not a logging mechanism.
-
-**Example use cases:**
-
-- **Round-trip tracing in a custom client** — the server attaches `Meta = { ["workItemName"] = name, ["requestId"] = Guid.NewGuid().ToString() }`. Your `dotnet-mcp-starter-client` `SamplingHandler` reads `request.Messages[0].Content[0].Meta` and logs which item triggered which sampling call.
-- **Prompt A/B testing** — `Meta = { ["promptVersion"] = "v2" }` lets the client branch on or record which prompt style produced a response.
-- **Debugging via MCP Inspector** — the Inspector shows raw JSON, so `_meta` is visible there for eyeballing message flow even without custom client code.
-
-```csharp
-// SERVER side — attach metadata to the outgoing sampling message
-new TextContentBlock
-{
-    Text = promptText,
-    Meta = new Dictionary<string, object?>
-    {
-        ["workItemName"] = name,
-        ["requestId"]    = Guid.NewGuid().ToString(),
-    }
-}
-
-// CLIENT side (dotnet-mcp-starter-client SamplingHandler) — the only place it's read
-SamplingHandler = async (request, progress, ct) =>
-{
-    var meta = (request!.Messages[0].Content[0] as TextContentBlock)?.Meta;
-    logger.LogInformation("sampling meta: {Meta}", meta);   // now YOU can trace/route on it
-    // ... call the LLM and return a CreateMessageResult ...
-};
-```
-
-### Rule of thumb
-
-| Situation | Set `Annotations`? | Set `Meta`? |
-|---|---|---|
-| Single-message sampling, off-the-shelf client (Claude Desktop/Code) | ❌ | ❌ |
-| Multiple messages, want context trimming / audience control | ✅ | ❌ |
-| You own both server **and** client, want tracing/routing/A-B data | maybe | ✅ |
-| You only need server-side logging | ❌ (use `ILogger`) | ❌ (use `ILogger`) |
-
-For `AutoDescribeWorkItem` today: one user message, off-the-shelf client → **skip both**. Reach for them only when you (a) add context messages, or (b) run a custom client that reads the extra data.
+> [!TIP]
+> If a client does not support resources natively, consider exposing a tool named `list_states` as a fallback.
 
 ---
 
-## Configuration Sources and Environment Variables
+### 7.2 MCP Sampling (Client LLM Loopback)
 
-The server reads four values — `PlaneApiKey`, `BaseUrl`, `Workspace`, `ProjectId` — from three layered sources. This section covers which layer wins, what survives NuGet packaging, and where environment variables actually live on Windows.
+Sampling is the process where the MCP server requests the client's LLM to generate content on its behalf.
 
-### The client never sees the API key
+```
+[User Request] 
+      │
+      ▼
+┌───────────┐         AutoDescribeWorkItem         ┌───────────┐
+│           │ ───────────────────────────────────> │           │
+│           │                                      │           │
+│    MCP    │   sampling/createMessage Request     │    MCP    │
+│  Client   │ <─────────────────────────────────── │  Server   │
+│  (LLM)    │                                      │           │
+│           │ ───────────────────────────────────> │           │
+│           │   sampling/createMessage Response    │           │
+└───────────┘          (Generated Description)     └───────────┘
+                                                         │
+                                                         ▼
+                                                   ┌───────────┐
+                                                   │ Plane API │
+                                                   └───────────┘
+```
 
-A common misconception. Only the **server process** reads `PlaneApiKey`; it uses it to set the `X-API-Key` header when calling Plane's REST API. The MCP client (Claude Code, Claude Desktop, Inspector) speaks JSON-RPC to the server and has no idea Plane exists.
-
-| Transport | Who holds the Plane key | How the client authenticates |
-|---|---|---|
-| stdio | the server, which the client launches as a child process | n/a — same machine, same user |
-| HTTP | the server, wherever it's deployed | `X-MCP-Key` header against *your* server |
-
-For HTTP that separation is the point: one shared Plane key server-side, per-client access keys in front of it.
-
-### Precedence — last provider wins
-
-`dotnet-mcp-starter/Program.cs` builds the chain explicitly:
+The server calls `SampleAsync` to invoke the sampling payload:
 
 ```csharp
-builder.Configuration
-    .SetBasePath(AppContext.BaseDirectory)
-    .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
-    .AddUserSecrets<Program>(optional: true)
-    .AddEnvironmentVariables();       // ← registered last, so it wins
+var sample = await server.SampleAsync(new CreateMessageRequestParams
+{
+    Messages = [
+        new SamplingMessage { Role = Role.User, Content = [new TextContentBlock { Text = "Prompt details..." }] }
+    ],
+    MaxTokens = 150
+}, ct);
 ```
 
+#### Understanding Content Block Fields: `Text`, `Annotations`, and `Meta`
+
+* **`Text`**: The instruction text processed by the LLM.
+* **`Annotations`**: Hints passed to the client (e.g. `Audience = [Role.Assistant]` for model-only info, or `Priority` from `0.0` to `1.0` for context trimming).
+* **`Meta` (`_meta`)**: Free-form metadata passed to the client app logic (ignored by default clients, but visible in MCP Inspector or custom clients).
+
+---
+
+### 7.3 Key Access & Authentication Security
+
+Only the **server process** reads `PlaneApiKey` to make authenticated HTTPS requests to Plane.so. The client (e.g. Claude Desktop) never sees this key. 
+
+For the HTTP Host, access is guarded via a timing-attack resistant middleware comparing the `X-MCP-Key` header using `CryptographicOperations.FixedTimeEquals`.
+
+---
+
+### 7.4 Configuration Precedence
+
+Properties are evaluated in the following order:
+
 ```
-appsettings.json  →  user secrets  →  environment variables
-   (checked in)       (your box)         (highest priority)
+appsettings.json  →  User Secrets  →  Environment Variables
+   (checked-in)        (local dev)        (highest priority)
 ```
 
-Both file layers are `optional: true` **by design**. That is what makes the server shareable: a teammate who has neither `appsettings.json` nor a user-secrets store can supply all four values from their MCP client's `env` block alone. With `optional: false` the host throws `FileNotFoundException` at startup before the per-value validation ever runs.
+Values are overridden per key. Setting a `Workspace` environment variable will not alter `BaseUrl` loaded from `appsettings.json`.
 
-Overriding is **per key**, not all-or-nothing: setting a `Workspace` env var overrides only `Workspace` and leaves `BaseUrl` coming from the JSON.
+---
 
-Env var names must match the config keys exactly — `PlaneApiKey`, not `PLANE_API_KEY` — because `AddEnvironmentVariables()` is registered with no prefix.
+### 7.5 App Context vs. Working Directory
 
-| Value | Belongs in | Why |
-|---|---|---|
-| `BaseUrl`, `Workspace`, `ProjectId` | `appsettings.json`, or the `env` block of a shared `.mcp.json` | not secret, safe to commit |
-| `PlaneApiKey` | user secrets (solo local dev) | secret, must never be committed |
-| `PlaneApiKey` | environment variable (shared config, prod, container, shipped package) | secret stores are per-machine and don't travel |
+`SetBasePath(AppContext.BaseDirectory)` anchors file resolution to the assembly output folder, **not** the directory where the user executes the command. To configure the server locally, developers should leverage environment variables or user secrets instead of local `appsettings.json` overrides.
 
-### `appsettings.json` is found next to the DLL, not in your working directory
+---
 
-`SetBasePath(AppContext.BaseDirectory)` anchors config to the **install/output directory**. A consumer who drops their own `appsettings.json` into the folder they run from will find it silently ignored — the server still reads the one shipped beside the assembly.
+### 7.6 NuGet Tool Packaging Behavior
 
-This is why environment variables are the only layer an end user practically controls, and why a shared setup puts everything in the client's `env` block. `AddEnvironmentVariables()` reads the whole process environment, so a variable set in the user's shell — or injected by the MCP client — overrides `appsettings.json` whether or not any config file mentions it.
+When packaged as a .NET Global Tool (`IsPackable=true`, `PackAsTool=true`), `appsettings.json` is packaged inside `tools/net10.0/any/appsettings.json`. 
 
-### What survives `dotnet pack`
+> [!WARNING]
+> Keep `appsettings.json` clean of sensitive configurations or dynamic project/workspace keys before publishing the package.
 
-Packing the stdio host as a .NET tool (`PackAsTool`), both lower layers travel with the package — which is usually **not** what you want:
+---
 
-- **`appsettings.json` ships inside the package** at `tools/net10.0/any/appsettings.json`, because `CopyToOutputDirectory=PreserveNewest` puts it in the publish output. Your `Workspace` and `ProjectId` go out to every consumer.
-- **User secrets appear to work — but only for you.** The `UserSecretsId` GUID is compiled into the assembly as `UserSecretsIdAttribute`, so `AddUserSecrets<Program>()` still resolves `%APPDATA%\Microsoft\UserSecrets\<guid>\secrets.json` at runtime. Claude Desktop runs the tool as *you*, so it finds your key. Anyone else has no such file, and startup throws `InvalidOperationException`.
+### 7.7 Environment Variables in Client Configs
 
-User secrets are a dev-machine mechanism; they were never meant to travel in a package. Before publishing:
+For team setups, populate parameters directly inside the MCP client's configuration (`.mcp.json` / `mcp.json`):
 
-1. Trim `appsettings.json` to genuinely universal defaults — keep `BaseUrl`, drop `Workspace`/`ProjectId`.
-2. Document `PlaneApiKey`, `Workspace`, and `ProjectId` as required environment variables. The existing null-coalescing throws already give a clear per-value error message.
-
-### Supplying values from `.mcp.json` (Claude Code)
-
-To hand this server to a teammate, every value has to come from the MCP client config itself — no `appsettings.json`, no user-secrets store on their machine. `.mcp.json` is **tracked in git**, so the three non-secret values go in literally and the key goes in as a reference:
-
+#### Claude Code (`.mcp.json`):
 ```json
-{
-  "mcpServers": {
-    "plane-mcp-server": {
-      "command": "dotnet",
-      "args": ["exec", "dotnet-mcp-starter/bin/Release/net10.0/dotnet-mcp-starter.dll"],
-      "env": {
-        "BaseUrl": "https://api.plane.so/",
-        "Workspace": "your-workspace-slug",
-        "ProjectId": "your-project-id",
-        "PlaneApiKey": "${PLANE_API_KEY}"
-      }
-    }
-  }
+"env": {
+  "BaseUrl": "https://api.plane.so/",
+  "Workspace": "your-workspace-slug",
+  "ProjectId": "your-project-id",
+  "PlaneApiKey": "${PLANE_API_KEY}"
 }
 ```
+`${PLANE_API_KEY}` is replaced dynamically by Claude Code from the host system environment during process execution.
 
-`${PLANE_API_KEY}` is a *lookup instruction*, not a value. Claude Code expands `${VAR}` (and `${VAR:-default}`) from the OS environment when it spawns the server — this is Claude Code's own syntax, not shell and not .NET. The server just sees an env var named `PlaneApiKey`.
-
-Note the two different names in play. The **config key** is `PlaneApiKey`, matching what `Program.cs` reads. The **OS variable** it's sourced from is `PLANE_API_KEY`, a conventional shell-style name that exists only for the expansion. Renaming one does not rename the other.
-
-> Your editor may warn `Variable PLANE_API_KEY not found, did you mean ${fileExtname}?` — that's VS Code applying its own task-variable schema to a file it doesn't own. Claude Code performs this expansion itself, so the syntax complaint is spurious; the *missing variable* part, though, is worth checking.
-
-Once an `env` block sets `PlaneApiKey`, it **outranks user secrets** — env vars are the last provider — so the fallback to your local secret store is gone.
-
-Be aware of how an unset variable behaves: Claude Code does **not** refuse to launch. It loads the config, warns about the missing variable in `claude mcp list`, and passes the literal string `${PLANE_API_KEY}` as the value. The server starts, sends that garbage as its `X-API-Key`, and every Plane call returns `401`. See [Restarting after a config change](#restarting-after-a-config-change-not-a-code-change). Omit the `PlaneApiKey` line entirely if you'd rather keep the user-secrets fallback for solo use.
-
-### Supplying values from `.vscode/mcp.json` (VS Code)
-
-VS Code uses a different file, a different schema, and a different variable syntax. It has no `${VAR}` OS-environment expansion; instead it can **prompt once and cache the answer per workspace** via `inputs`:
-
+#### VS Code (`.vscode/mcp.json`):
 ```json
-{
-  "servers": {
-    "plane-mcp-server": {
-      "type": "stdio",
-      "command": "dotnet",
-      "args": [
-        "exec",
-        "${workspaceFolder}/dotnet-mcp-starter/bin/Release/net10.0/dotnet-mcp-starter.dll"
-      ],
-      "env": {
-        "BaseUrl": "https://api.plane.so/",
-        "Workspace": "your-workspace-slug",
-        "ProjectId": "your-project-id",
-        "PlaneApiKey": "${input:planeApiKey}"
-      }
-    }
-  },
-  "inputs": [
-    {
-      "id": "planeApiKey",
-      "type": "promptString",
-      "description": "Plane API Key",
-      "password": true
-    }
-  ]
+"env": {
+  "BaseUrl": "https://api.plane.so/",
+  "Workspace": "your-workspace-slug",
+  "ProjectId": "your-project-id",
+  "PlaneApiKey": "${input:planeApiKey}"
 }
 ```
+VS Code prompts the user to input the API key once and caches it securely.
 
-| | Claude Code `.mcp.json` | VS Code `.vscode/mcp.json` |
-|---|---|---|
-| Server list key | `mcpServers` | `servers` |
-| Secret source | `${PLANE_API_KEY}` from OS env | `${input:…}` prompt, cached per workspace |
-| Path variables | none — relative to cwd | `${workspaceFolder}` |
-| Needs the bootstrap script | yes | no |
+---
 
-`${workspaceFolder}` matters: a bare relative path only resolves when VS Code happens to launch from the repo root. If you'd rather both clients read the same source, swap the VS Code entry to `${env:PLANE_API_KEY}` and drop the `inputs` array.
+### 7.8 Setting & Inspecting Environment Variables in Windows
 
-### Bootstrapping the variable — `.env.local` and `scripts/setup-env.ps1`
-
-Since Claude Code only *reads* `PLANE_API_KEY`, something has to set it first. `scripts/setup-env.ps1` does that from a gitignored `.env.local` at the repo root:
-
-```
-PLANE_API_KEY=<your-key>
-```
+Persist environment variables to the registry (User level) so they survive reboots and are inherited by terminal sessions and IDEs:
 
 ```powershell
-.\scripts\setup-env.ps1
+# Write to HKCU:\Environment
+[Environment]::SetEnvironmentVariable('PLANE_API_KEY','your-key-here','User')
+
+# Verify the variable
+[Environment]::GetEnvironmentVariable('PLANE_API_KEY','User')
+
+# Load the new variable into the current terminal session without restarting
+$env:PLANE_API_KEY = (Get-ItemPropertyValue -Path 'HKCU:\Environment' -Name 'PLANE_API_KEY')
 ```
 
-The script is idempotent — if the variable already exists at User scope it prints a message and exits, so it's safe to re-run. Otherwise it reads `.env.local`, persists the value at User scope, and sets it in the current shell. **Restart VS Code afterwards** so Claude Code inherits it.
+> [!IMPORTANT]
+> Running applications (like VS Code or Claude Code) must be restarted completely after modifying registry environment variables to inherit the updated environment blocks.
 
-Execution policy: `RemoteSigned` (the Windows default) runs unsigned *local* scripts fine, so no flags are needed after a `git clone`. A repo obtained as a downloaded ZIP carries mark-of-the-web and will be blocked — use `powershell -ExecutionPolicy Bypass -File .\scripts\setup-env.ps1`.
+---
 
-`.gitignore` covers `.env.local`; verify with `git check-ignore -v .env.local` before your first commit. Note that `.env.local` is read **only by this script** — the server never looks for it, and there is no `DotNetEnv`-style loader in `Program.cs`.
+### 7.9 Stdio vs. HTTP Configuration Differences
 
-### Teammate setup, end to end
-
-1. `git clone` and `dotnet build -c Release`
-2. Create `.env.local` with `PLANE_API_KEY=<their-key>`
-3. Run `.\scripts\setup-env.ps1`
-4. Restart VS Code
-5. Edit `Workspace` / `ProjectId` in `.mcp.json` to their own Plane project
-
-Step 5 is the one people miss — those values are committed, so a clone points at *your* workspace until changed. Nothing else is required: no `dotnet user-secrets set`, no `appsettings.json`.
-
-### Setting and inspecting Windows environment variables
-
-Store the key once, per user account, outside the repo:
-
-```powershell
-[Environment]::SetEnvironmentVariable('PLANE_API_KEY','<your-key>','User')
-```
-
-`'User'` persists it to `HKCU:\Environment` — it survives reboots, applies to every new terminal, and lives nowhere near your project folder. GUI equivalent: Win+R → `rundll32 sysdm.cpl,EditEnvironmentVariables`.
-
-To read them back:
-
-```powershell
-[Environment]::GetEnvironmentVariable('PLANE_API_KEY','User')   # persisted value
-[Environment]::GetEnvironmentVariables('User')                  # all persisted user vars
-$env:PLANE_API_KEY                                              # what THIS process inherited
-```
-
-The last one is the gotcha: `$env:` is a snapshot taken when the process started. After setting a variable, an already-open terminal still shows nothing, and **Claude Code must be restarted** — it inherits its environment at launch and passes it to the server it spawns.
-
-### HTTP host differs
-
-`dotnet-mcp-starter-http/Program.cs` doesn't call `SetBasePath` or rebuild the source list, so it uses the default `WebApplicationBuilder` chain: `appsettings.json` → `appsettings.{Environment}.json` → user secrets (**Development only**) → environment variables → command line.
-
-Precedence ordering is the same (env still wins), but file resolution is relative to content root rather than `AppContext.BaseDirectory`, and **user secrets don't load outside Development**. In a container, environment variables are the only viable source.
+The HTTP server (`dotnet-mcp-starter-http`) uses standard ASP.NET Core configuration layers and resolves files relative to the host's **content root**. Note that user secrets are only loaded during **Development** mode in ASP.NET Core hosts.
