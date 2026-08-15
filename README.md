@@ -54,6 +54,7 @@ Once registered, you can tell Claude things like:
   - [7.7 Environment Variables in Client Configs](#77-environment-variables-in-client-configs)
   - [7.8 Setting \& Inspecting Environment Variables in Windows](#78-setting--inspecting-environment-variables-in-windows)
   - [7.9 Stdio vs. HTTP Configuration Differences](#79-stdio-vs-http-configuration-differences)
+  - [7.10 Stateless vs. Stateful HTTP MCP](#710-stateless-vs-stateful-http-mcp)
 
 ---
 
@@ -1419,3 +1420,42 @@ $env:PLANE_API_KEY = (Get-ItemPropertyValue -Path 'HKCU:\Environment' -Name 'PLA
 ### 7.9 Stdio vs. HTTP Configuration Differences
 
 The HTTP server (`dotnet-mcp-starter-http`) uses standard ASP.NET Core configuration layers and resolves files relative to the host's **content root**. Note that user secrets are only loaded during **Development** mode in ASP.NET Core hosts.
+
+---
+
+### 7.10 Stateless vs. Stateful HTTP MCP
+
+In Model Context Protocol (MCP) servers utilizing the HTTP transport layer (specifically via the `ModelContextProtocol.AspNetCore` integration), there are two primary operational paradigms: **Stateless** and **Stateful** (with Server-Sent Events).
+
+#### Comparison Table
+
+| Feature | Stateful Mode (`Stateless = false`) | Stateless Mode (`Stateless = true`) |
+| :--- | :--- | :--- |
+| **Endpoint Routes** | Maps `GET /mcp/sse` and `POST /mcp/message?sessionId=...` | Maps `POST /mcp` directly |
+| **Transport** | Server-Sent Events (SSE) for streaming client responses | Standard request-response HTTP |
+| **Session Lifetime** | Managed in-memory, subject to idle timeouts & count limits | Per-request lifecycle (short-lived server instances) |
+| **Horizontal Scaling** | Requires sticky sessions (session affinity) or session migration stores | Scales horizontally seamlessly out of the box |
+| **Callbacks & Sampling** | Supported (server can push `sampling/createMessage` requests to client) | Unsupported (calls to `SampleAsync` fail gracefully) |
+| **Client Support** | Compatible with older stateful clients (e.g. `sse-client`) | Requires clients that support stateless Streamable HTTP |
+
+#### How it Works (Under the Hood)
+
+* **Stateful HTTP (SSE):**
+  1. The client establishes a persistent HTTP GET connection to `/mcp/sse`. The server creates a unique `SessionId` and retains it in an in-memory session manager.
+  2. The server uses this open SSE stream to push JSON-RPC messages and notifications to the client.
+  3. The client sends JSON-RPC tool/resource requests using HTTP POST to `/mcp/message?sessionId=<id>`. The server processes it, matches the session, and writes the response back to the client's SSE stream.
+  
+* **Stateless HTTP (Streamable HTTP):**
+  1. The client initiates a single HTTP POST request to `/mcp` containing the JSON-RPC request payload.
+  2. The server creates a transient, short-lived `McpServer` instance for the request duration, processes the payload (e.g., executes the tool), and immediately returns the JSON-RPC response in the HTTP response body.
+  3. No session state is retained in-memory on the server.
+
+#### Advantages of Stateless MCP
+* **Scale and Resilience:** Ideal for cloud-native platforms like Azure Container Apps, Kubernetes, or serverless functions. Requests can hit any instance of the server without requiring complex sticky-session routing or a shared Redis session store.
+* **Simplified Infrastructure:** Zero resources are consumed tracking idle sessions. Eliminates constraints like `MaxIdleSessionCount` and `IdleTimeout`.
+* **Reliability:** Eliminates handshake issues, session timeout disconnections, or transport reconnections failing due to missing `Mcp-Session-Id` headers.
+
+#### Drawbacks of Stateless MCP
+* **No Server-to-Client Requests:** In stateless mode, the server cannot make out-of-band requests back to the client. This means **MCP Sampling** (such as the `AutoDescribeWorkItem` tool calling `SampleAsync` to ask the client LLM to generate descriptions) is disabled.
+* **No Resource Subscriptions:** Clients cannot subscribe to resource updates because there is no persistent communication channel to push notifications.
+

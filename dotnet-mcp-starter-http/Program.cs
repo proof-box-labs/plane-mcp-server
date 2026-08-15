@@ -29,7 +29,10 @@ builder.Services.AddSingleton(planeOptions);
 builder.Services.AddSingleton<PlaneApiService>();
 builder.Services
         .AddMcpServer()
-        .WithHttpTransport()
+        .WithHttpTransport(options =>
+        {
+            options.Stateless = true;
+        })
         .WithToolsFromAssembly(typeof(PlaneTools).Assembly)
         .WithPromptsFromAssembly(typeof(PlanePrompts).Assembly)
         .WithResourcesFromAssembly(typeof(PlaneResources).Assembly);
@@ -61,6 +64,6 @@ app.Use(async (ctx, next) =>
 // Health check — used by Azure Container Apps to detect readiness
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
-// MCP endpoints: /mcp/sse (client connects here) + /mcp/message (tool calls)
+// MCP endpoints: /mcp (stateless Streamable HTTP endpoint)
 app.MapMcp("/mcp");
 app.Run();
